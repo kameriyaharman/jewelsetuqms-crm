@@ -4,7 +4,7 @@ import { useSite } from './site';
 import { WhatsAppFab, MobileCta, Spinner } from './components';
 import { GxHeader, GxFooter } from './gx';
 import { BookModal, ReportModal } from './modals';
-import { Cursor, useMotion } from './motion';
+import { useMotion } from './motion';
 import Home from './pages/Home';
 import Services from './pages/Services';
 import QTrack from './pages/QTrack';
@@ -45,7 +45,6 @@ function Public() {
   useProtect();
   if (!C) return <Spinner />;
   return <>
-    <Cursor />
     <GxHeader />
     <main key={loc.pathname} className="page-in"><Outlet /></main>
     <GxFooter />
