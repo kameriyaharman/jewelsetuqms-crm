@@ -285,3 +285,7 @@ body.protect img { -webkit-user-drag: none; user-drag: none; }
 @media (max-width: 1240px) { .hx-acc > div span { white-space: normal; } }
 .hx-adv-c .tag { text-transform: none; letter-spacing: 0; }
 @media (max-width: 640px) { .hx-acc .lbl { white-space: normal; text-align: center; letter-spacing: .1em; } .hx-acc > div span { white-space: normal; } }
+
+/* italic gold words: give the slanted last letter room so the gradient text is not clipped */
+em.g { padding-right: .14em; margin-right: -.06em; }
+em.g .hw { padding: 0 .14em 0 .04em; margin: 0 -.14em 0 -.04em; }
