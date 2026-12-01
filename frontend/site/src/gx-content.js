@@ -2,8 +2,8 @@
 export const TOPBAR = { left: 'Independent Third-Party Jewelry QA • India', cities: 'Jaipur • Mumbai (SEEPZ) • Surat • Delhi NCR' };
 
 export const GNAV = [
-  ['/', 'Home'], ['/#advantages', 'Why Jewelsetu'], ['/#impact', 'Client Impact'], ['/#services', 'Services'], ['/#manuals', 'Manuals & PDFs'],
-  ['/#qtrack', 'Q-Track Portal', true], ['/#faqs', 'FAQs'], ['/#about', 'About'],
+  ['/', 'Home'], ['/services', 'Services'], ['/q-track', 'Q-Track', true], ['/resources', 'Resources'],
+  ['/blog', 'Knowledge Hub'], ['/about', 'About'], ['/#faqs', 'FAQs'],
 ];
 
 export const HERO = {

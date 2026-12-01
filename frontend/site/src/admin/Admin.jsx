@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
-import { Download, ExternalLink, FileText, Globe, Inbox, LayoutDashboard, LogOut, Magnet, Menu, PenSquare, Settings as Cog, ScanLine } from 'lucide-react';
+import { Link, NavLink, Route, Routes, useLocation, Navigate } from 'react-router-dom';
+import { Award, Download, ExternalLink, FileText, Globe, HelpCircle, Inbox, LayoutDashboard, LogOut, Magnet, Menu, PenSquare, Settings as Cog, ScanLine, UserRound } from 'lucide-react';
 import { get, post } from '../api';
 import { initials } from '../site';
-import { Logo } from '../icons';
+const ALogo = ({ sub }) => <span className="alogo"><img src={(import.meta.env.BASE_URL || '/') + 'img/logo-t.png'} alt="Jewelsetu Quality Services" />{sub && <small>{sub}</small>}</span>;
 import { Spinner } from '../components';
 import Dashboard from './Dashboard';
 import Leads from './Leads';
@@ -23,7 +23,7 @@ function Login({ onIn, denied }) {
     try { const r = await post('auth/login', f); if (!ALLOWED.includes(r.user.role)) { setErr('This login does not have website admin access (Super Admin / Back Office only).'); await post('auth/logout').catch(() => {}); } else onIn(r); }
     catch (x) { setErr(x.message); } finally { setBusy(false); } };
   return <div className="alogin"><form className="box" onSubmit={go}>
-    <Logo C={{ brand: { name: 'JEWELSETU', tagline: 'Website admin' } }} />
+    <ALogo sub="Website admin" />
     <h2 className="serif">Sign in to admin</h2>
     <label className="fl">Email or login code</label><input className="inp" value={f.login} onChange={(e) => setF({ ...f, login: e.target.value })} autoFocus autoComplete="username" />
     <label className="fl">Password</label><input className="inp" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="current-password" />
@@ -48,17 +48,20 @@ export default function Admin() {
   const u = me.user; const base = import.meta.env.BASE_URL || '/';
   const L = ({ to, icon: I, children, end, n }) => <NavLink to={to} end={end}><I />{children}{n ? <span className="n">{n}</span> : null}</NavLink>;
   return <ACtx.Provider value={{ me, toast: msg, refreshCounts }}>
-    <div className="mtop"><button onClick={() => setOpen(true)} aria-label="Menu"><Menu /></button><Logo C={{ brand: { name: 'JEWELSETU', tagline: 'Admin' } }} light /></div>
+    <div className="mtop"><button onClick={() => setOpen(true)} aria-label="Menu"><Menu /></button><ALogo sub="Website admin" /></div>
     <div className="adm">
       <aside className={'aside' + (open ? ' open' : '')}>
-        <Logo C={{ brand: { name: 'JEWELSETU', tagline: 'Admin' } }} light />
+        <ALogo sub="Website admin" />
         <nav>
           <L to="/admin" icon={LayoutDashboard} end>Dashboard</L>
           <L to="/admin/blog" icon={PenSquare}>Blog Articles</L>
           <L to="/admin/leads" icon={Inbox} n={counts.new}>Audit Leads</L>
-          <L to="/admin/downloads" icon={Download}>Downloads</L>
-          <L to="/admin/magnets" icon={Magnet}>Lead Magnets</L>
+          <L to="/admin/magnets" icon={Magnet}>PDF Library</L>
+          <L to="/admin/downloads" icon={Download}>PDF Download Leads</L>
           <L to="/admin/content" icon={FileText}>Website Content</L>
+          <Link to="/admin/content?s=impact"><Award />Client Credentials</Link>
+          <Link to="/admin/content?s=faqs"><HelpCircle />FAQs</Link>
+          <Link to="/admin/content?s=about"><UserRound />Founder Profile</Link>
           <L to="/admin/settings" icon={Cog}>Settings</L>
           <div className="sep" />
           <a href={base} target="_blank" rel="noopener"><Globe />View website<ExternalLink style={{ marginLeft: 'auto', width: 13 }} /></a>

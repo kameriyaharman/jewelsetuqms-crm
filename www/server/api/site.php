@@ -105,7 +105,8 @@ api('POST', 'site/pub/download', null, function () {
     if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Please enter your name and a valid work email.');
     $id = insert('site_downloads', ['magnet_id' => $m['id'], 'post_id' => (int)in_('post_id') ?: null, 'name' => mb_substr($name, 0, 120), 'company' => mb_substr(trim((string)in_('company')), 0, 190),
         'email' => mb_substr($email, 0, 190), 'ip' => client_ip(), 'created_at' => now()]);
-    if (!$m['file_path']) return ['ok' => true, 'url' => null, 'message' => 'Thank you! We will email the chart to you shortly.'];
+    if ((int)($m['sample'] ?? 0) && !$m['file_path']) return ['ok' => true, 'url' => site_root() . '/api/site/pub/sample-report'];
+    if (!$m['file_path']) return ['ok' => true, 'url' => null, 'message' => 'Thank you! This document is being finalised — we will email it to you as soon as it is ready.'];
     $t = substr(hash_hmac('sha256', 'dl' . $id, site_key()), 0, 24);
     return ['ok' => true, 'url' => site_root() . '/api/site/pub/magnet?d=' . $id . '&t=' . $t];
 });
@@ -116,6 +117,63 @@ api('GET', 'site/pub/magnet', null, function () {
     if (!$m || !$m['file_path'] || !is_file(UPLOAD_DIR . '/' . $m['file_path'])) fail('File not found', 404);
     stream_file(UPLOAD_DIR . '/' . $m['file_path'], $m['file_name'] ?: 'download.pdf', false);
 });
+
+/** PDF library shown on /resources — what each file is, before anybody downloads it. */
+api('GET', 'site/pub/docs', null, function () {
+    $rows = all('SELECT id, title, description, category, meta, pages, file_size, file_name, file_path, gated, sample FROM site_magnets WHERE active=1 ORDER BY COALESCE(sort,0), id');
+    return ['docs' => array_map(fn($r) => ['id' => (int)$r['id'], 'title' => $r['title'], 'description' => $r['description'], 'category' => $r['category'] ?: 'Quality Manuals', 'meta' => $r['meta'],
+        'pages' => (int)$r['pages'] ?: null, 'size' => (int)$r['file_size'] ?: null, 'ext' => $r['file_name'] ? strtoupper(pathinfo($r['file_name'], PATHINFO_EXTENSION)) : ((int)$r['sample'] ? 'PDF' : null),
+        'ready' => (bool)$r['file_path'] || (int)$r['sample'] === 1, 'gated' => (int)$r['gated'] === 1, 'sample' => (int)$r['sample'] === 1], $rows)];
+});
+/** Open / download a library PDF that is not email-gated. */
+api('GET', 'site/pub/doc', null, function () {
+    $m = one('SELECT * FROM site_magnets WHERE id=? AND active=1', [(int)in_('id')]);
+    if (!$m || (int)$m['gated'] === 1) fail('This document needs your name and email first.', 403);
+    if ((int)$m['sample'] === 1 && !$m['file_path']) { site_sample_pdf(!in_('dl')); }
+    if (!$m['file_path'] || !is_file(UPLOAD_DIR . '/' . $m['file_path'])) fail('This document is not uploaded yet.', 404);
+    stream_file(UPLOAD_DIR . '/' . $m['file_path'], $m['file_name'] ?: 'document.pdf', !in_('dl'));
+});
+/** Sample QC certificate as a real PDF with the JEWELSETU (Q) logo — built from the "Sample QC certificate" content. */
+api('GET', 'site/pub/sample-report', null, function () { site_sample_pdf(!in_('dl')); });
+function site_sample_pdf(bool $inline): void {
+    require_once ROOT . '/app/pdf.php';
+    $R = site_content()['report']; $B = site_content()['brand'];
+    $e = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+    $logo = 'data:image/jpeg;base64,' . base64_encode((string)@file_get_contents(ROOT . '/assets/img/logo-pdf.jpg'));
+    $rows = '';
+    foreach ($R['rows'] as $r) $rows .= '<tr><td><b>' . $e($r['checkpoint']) . '</b></td><td>' . $e($r['method']) . '</td><td>' . $e($r['finding']) . '</td><td class="' . ($r['result'] === 'FAIL' ? 'f' : 'p') . '">' . $e($r['result'] === 'FAIL' ? '✗ FAIL' : '✓ PASS') . '</td></tr>';
+    $pass = ($R['status'] ?? 'PASS') !== 'FAIL';
+    $html = '<html><head><meta charset="utf-8"><style>
+      @page{margin:26px 30px} body{font-family:DejaVu Sans,sans-serif;font-size:10.5px;color:#1c2b27}
+      .hd{border-bottom:3px solid #C59B27;padding-bottom:10px} .hd td{vertical-align:middle}
+      .no{text-align:right;font-size:9px;color:#8a6512;letter-spacing:1.5px} .no b{display:block;font-size:15px;color:#0F2922;letter-spacing:.5px;margin-top:3px}
+      .std{color:#A67F1A;font-size:9px;letter-spacing:2px;text-align:center;margin:16px 0 4px;font-weight:bold}
+      h1{font-size:19px;text-align:center;margin:0 0 14px;color:#0F2922}
+      .k{width:100%;border-collapse:collapse;margin-bottom:12px} .k td{border:1px solid #e3dccb;padding:7px 9px;width:25%} .k small{display:block;color:#7b8794;font-size:8px;letter-spacing:1px;text-transform:uppercase} .k b{font-size:12px}
+      .m{width:100%;margin-bottom:12px} .m td{padding:3px 0;width:50%}
+      .t{width:100%;border-collapse:collapse} .t th{background:#0F2922;color:#E8D28A;text-align:left;padding:7px 8px;font-size:8.5px;letter-spacing:1px} .t td{border-bottom:1px solid #ece6d6;padding:8px} .p{color:#1d7a4c;font-weight:bold} .f{color:#a3243a;font-weight:bold}
+      .ft{margin-top:22px;width:100%} .stamp{border:3px solid ' . ($pass ? '#1d7a4c' : '#a3243a') . ';color:' . ($pass ? '#1d7a4c' : '#a3243a') . ';border-radius:50%;width:96px;height:96px;text-align:center;font-weight:bold}
+      .stamp small{display:block;font-size:7px;letter-spacing:1.5px;margin-top:22px} .stamp b{display:block;font-size:24px}
+      .sig{text-align:right} .sig b{font-size:15px;font-style:italic;color:#0F2922} .sig small{display:block;color:#7b8794}
+      .wm{position:fixed;top:330px;left:90px;font-size:110px;color:#C59B27;opacity:.08;transform:rotate(-28deg);letter-spacing:12px}
+      .note{margin-top:18px;padding:8px 10px;background:#faf6ea;border:1px solid #eee2bf;color:#6b5a2e;font-size:9px}
+      .bt{position:fixed;bottom:-6px;left:0;right:0;text-align:center;font-size:8px;color:#8b95a1}
+    </style></head><body><div class="wm">SAMPLE</div>
+    <table class="hd" width="100%"><tr><td><img src="' . $logo . '" style="width:210px"></td><td class="no">CERTIFICATE NO.<b>' . $e($R['cert_no']) . '</b></td></tr></table>
+    <div class="std">— ' . $e(strtoupper($R['standard'])) . ' —</div><h1>' . $e($R['title']) . '</h1>
+    <table class="k"><tr><td><small>Lot size</small><b>' . $e($R['lot_size']) . '</b></td><td><small>Sample code</small><b>' . $e($R['sample_code']) . '</b></td><td><small>AQL (Maj / Min)</small><b>' . $e($R['aql']) . '</b></td><td><small>Accept / Reject</small><b>' . $e($R['accept_reject']) . '</b></td></tr></table>
+    <table class="m"><tr><td><b>Product:</b> ' . $e($R['product']) . '</td><td><b>Style / PO:</b> ' . $e($R['style_po']) . '</td></tr><tr><td><b>Inspection site:</b> ' . $e($R['site']) . '</td><td><b>Date:</b> ' . $e($R['date']) . '</td></tr></table>
+    <table class="t"><tr><th>CHECKPOINT</th><th>METHOD</th><th>FINDING</th><th>RESULT</th></tr>' . $rows . '</table>
+    <table class="ft"><tr><td style="width:120px"><div class="stamp"><small>LOT STATUS</small><b>' . ($pass ? 'PASS' : 'FAIL') . '</b><small style="margin-top:0">' . ($pass ? 'ACCEPTED' : 'REJECTED') . '</small></div></td>
+      <td>Macro defect photo log: ' . $e($R['photos_more']) . ' photos attached in Q-TRACK</td><td class="sig"><b>' . $e($R['signatory']) . '</b><small>' . $e($R['signatory_title']) . '</small><small>Verify: ' . $e(preg_replace('#^https?://#', '', site_origin())) . '/verify</small></td></tr></table>
+    <div class="note">Sample data for illustration only. Real JEWELSETU certificates are issued within 24 hours of inspection, carry a unique certificate number and can be verified online.</div>
+    <div class="bt">' . $e($B['name'] ?? 'JEWELSETU') . ' · ' . $e($B['email'] ?? '') . ' · ' . $e($B['phone'] ?? '') . '</div></body></html>';
+    $pdf = pdf_render($html, false);
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="JEWELSETU-Sample-QC-Certificate.pdf"');
+    header('Cache-Control: public, max-age=600');
+    echo $pdf; exit;
+}
 
 /** Public certificate verification by report number (minimal details only). */
 api('GET', 'site/pub/verify', null, function () {
@@ -234,19 +292,24 @@ api('GET', 'site/admin/downloads.csv', SITE_ADMIN, function () {
         all('SELECT d.id, d.created_at, d.name, d.company, d.email, m.title, p.title pt FROM site_downloads d LEFT JOIN site_magnets m ON m.id=d.magnet_id LEFT JOIN site_posts p ON p.id=d.post_id ORDER BY d.id DESC'));
 });
 api('GET', 'site/admin/magnets', SITE_ADMIN, function () {
-    $rows = all('SELECT m.*, (SELECT COUNT(*) FROM site_downloads d WHERE d.magnet_id=m.id) downloads, (SELECT COUNT(*) FROM site_posts p WHERE p.magnet_id=m.id) posts FROM site_magnets m ORDER BY m.id');
+    $rows = all('SELECT m.*, (SELECT COUNT(*) FROM site_downloads d WHERE d.magnet_id=m.id) downloads, (SELECT COUNT(*) FROM site_posts p WHERE p.magnet_id=m.id) posts FROM site_magnets m ORDER BY COALESCE(m.sort,0), m.id');
     foreach ($rows as &$r) $r['file_url'] = $r['file_path'] ? site_root() . '/api/site/admin/magnet/file?id=' . $r['id'] : null;
     return ['rows' => $rows];
 });
 api('POST', 'site/admin/magnet/save', SITE_ADMIN, function () {
     $id = (int)in_('id'); $title = trim((string)in_('title')); if ($title === '') fail('Title is required.');
-    $d = ['title' => mb_substr($title, 0, 250), 'description' => trim((string)in_('description')), 'active' => in_('active') ? 1 : 0];
+    $d = ['title' => mb_substr($title, 0, 250), 'description' => trim((string)in_('description')), 'active' => in_('active') ? 1 : 0,
+        'category' => mb_substr(trim((string)in_('category')), 0, 150) ?: null, 'meta' => mb_substr(trim((string)in_('meta')), 0, 150) ?: null,
+        'gated' => in_('gated') ? 1 : 0, 'sort' => (int)in_('sort')];
     if (!empty($_FILES['file']) && $_FILES['file']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $sz = (int)($_FILES['file']['size'] ?? 0); $tmp = $_FILES['file']['tmp_name'] ?? '';
+        $pages = 0; if ($tmp && is_file($tmp) && strtolower(pathinfo($_FILES['file']['name'], PATHINFO_EXTENSION)) === 'pdf') { $raw = (string)file_get_contents($tmp); $pages = preg_match_all('#/Type\s*/Page[^s]#', $raw); }
         $s = save_upload($_FILES['file'], 'magnets', ['pdf', 'xlsx', 'docx', 'zip']); if (!$s) fail('Upload a PDF (or XLSX / DOCX / ZIP).');
-        $d['file_path'] = $s['path']; $d['file_name'] = $s['name'];
+        $d['file_path'] = $s['path']; $d['file_name'] = $s['name']; $d['file_size'] = $sz ?: null; $d['pages'] = $pages ?: null;
     }
+    if (in_('remove_file')) { $d['file_path'] = null; $d['file_name'] = null; $d['file_size'] = null; $d['pages'] = null; }
     if ($id) update('site_magnets', $d, 'id=?', [$id]); else { $d['created_at'] = now(); $id = insert('site_magnets', $d); }
-    return ['ok' => true, 'id' => $id, 'message' => 'Lead magnet saved.'];
+    return ['ok' => true, 'id' => $id, 'message' => 'Document saved.'];
 });
 api('POST', 'site/admin/magnet/delete', ['super_admin'], function () {
     $id = (int)in_('id'); q('UPDATE site_posts SET magnet_id=NULL WHERE magnet_id=?', [$id]); q('DELETE FROM site_magnets WHERE id=?', [$id]);

@@ -1,17 +1,35 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarPlus, Check, FileText, Factory, GraduationCap, Layers, ScanSearch } from 'lucide-react';
+import { ArrowRight, CalendarPlus, FileText, Factory, GraduationCap, Layers, ScanSearch } from 'lucide-react';
 import { useSite, T } from '../site';
 import { Diamond, Icon } from '../icons';
 import { CtaBand, useHashScroll } from '../components';
+
+/** Detailed service card: when you need it · what we check · deliverables · book. */
+function Detail({ c, onBook, onSample, wide }) {
+  if (!c) return null;
+  return <div className={'sx-card' + (wide ? ' wide' : '')} data-reveal>
+    <div className="top"><span className="ic"><Icon name={c.icon} /></span><span className="badge">{c.badge}</span></div>
+    <h3>{c.title}</h3>
+    <div className="cols">
+      <div className="when"><small>When you need it</small><p>{c.when}</p></div>
+      <div><small>{c.check_label || 'What we check'}</small><p>{c.check}</p></div>
+      <div><small>Deliverables</small><p>{c.deliverables}</p></div>
+    </div>
+    <div className="ft">{c.key === 'psi' ? <button className="ul" onClick={onSample}>{c.note}</button> : <span>{c.note}</span>}
+      <button className="btn btn-navy btn-sm" onClick={onBook}>{c.cta}<ArrowRight /></button></div>
+  </div>;
+}
 
 export default function Services() {
   const { C, openBook, setReport } = useSite(); const S = C.services;
   const [gate, setGate] = useState(Number(S.gate_active) || 0);
   useHashScroll();
   const svcKey = (i) => C.booking.services[i]?.key;
-  const tabs = [['tpq', 'TPQ Inspections', ScanSearch], ['audits', 'Factory & Compliance Audits', Factory], ['qms', 'Lean QMS Retainers', Layers], ['training', 'Technical Training', GraduationCap]];
-  const [tab, setTab] = useState('tpq');
+  const tabs = [['inspections', 'Third-Party Inspections', ScanSearch], ['audits', 'Factory & Compliance Audits', Factory], ['qms-retainers', 'Lean QMS Retainers', Layers], ['training', 'Technical Training', GraduationCap]];
+  const [tab, setTab] = useState('inspections');
+  const card = (k) => (C.service_cards?.items || []).find((x) => x.key === k);
+  const book = (i) => () => openBook({ service: svcKey(i) });
   const g = S.gates[gate] || S.gates[0];
   const max = Math.max(...S.scorecard.map((r) => Number(r.score) || 0));
   return <>
@@ -24,13 +42,14 @@ export default function Services() {
       </div>
     </section>
 
-    <section className="sec" id="tpq" style={{ paddingTop: 50 }}>
+    <section className="sec" id="inspections" style={{ paddingTop: 50 }}>
+      <span id="tpq" className="anchor-alias" />
       <div className="wrap svc-grid">
         <div>
           <span className="eyebrow">Service 01</span>
           <T as="h2" className="svc-title" text={S.tpq_title} />
           <p className="svc-text">{S.tpq_text}</p>
-          <div className="tpq-cards">{S.tpq_cards.map((c, i) => <div key={i} className="tcard"><span className="code">{c.code}</span><Icon name={c.icon} /><h3>{c.title}</h3><p>{c.text}</p></div>)}</div>
+          <div className="sx-codes">{S.tpq_cards.map((c, i) => <span key={i}><b>{c.code}</b>{c.title}</span>)}</div>
         </div>
         <div className="navy-card">
           <span className="eyebrow">What you receive</span>
@@ -41,6 +60,7 @@ export default function Services() {
           </div>
         </div>
       </div>
+      <div className="wrap sx-three">{['psi', 'dupro', 'full'].map((k) => <Detail key={k} c={card(k)} onBook={book(0)} onSample={() => setReport(true)} />)}</div>
     </section>
 
     <section className="sec white" id="audits">
@@ -48,8 +68,7 @@ export default function Services() {
         <div>
           <span className="eyebrow">Service 02</span>
           <T as="h2" className="svc-title" text={S.audit_title} />
-          <ul className="checks2">{S.audit_points.map((p) => <li key={p}><Check />{p}</li>)}</ul>
-          <button className="btn btn-navy" style={{ marginTop: 24 }} onClick={() => openBook({ service: svcKey(1) })}><CalendarPlus />Request an Audit</button>
+          <Detail c={card('audit')} onBook={book(1)} />
         </div>
         <div className="score">
           <div className="t">Weighted Vendor Scorecard<span className="gr">{S.scorecard_grade}</span></div>
@@ -59,14 +78,15 @@ export default function Services() {
       </div>
     </section>
 
-    <section className="sec cream" id="qms">
+    <section className="sec cream" id="qms-retainers">
+      <span id="qms" className="anchor-alias" />
       <div className="wrap">
         <div className="sec-head" style={{ marginBottom: 0 }}><div><span className="eyebrow">{S.qms_eyebrow}</span><T as="h2" className="svc-title" text={S.qms_title} /></div>
           <p style={{ textAlign: 'right' }}>{S.qms_text}</p></div>
         <div className="gates">{S.gates.map((x, i) => <button key={i} className={'gate' + (i === gate ? ' on' : '')} onClick={() => setGate(i)} onMouseEnter={() => setGate(i)}>
           <div className="c"><Icon name={x.icon} /></div><small>GATE {String(i + 1).padStart(2, '0')}</small><b>{x.name}</b></button>)}</div>
         {g && <div className="gate-note"><Icon name={g.icon} /><span><b>Gate {String(gate + 1).padStart(2, '0')} · {g.name} checkpoint:</b>&nbsp; {g.note}</span></div>}
-        <button className="btn btn-gline" style={{ marginTop: 22 }} onClick={() => openBook({ service: svcKey(2) })}><CalendarPlus />Discuss a QMS retainer</button>
+        <div style={{ marginTop: 26 }}><Detail c={card('qms')} onBook={book(2)} wide /></div>
       </div>
     </section>
 
@@ -76,9 +96,9 @@ export default function Services() {
           <span className="eyebrow">Service 04</span>
           <T as="h2" className="svc-title" text={S.training_title} />
           <p className="svc-text">{S.training_text}</p>
-          <button className="btn btn-navy" style={{ marginTop: 22 }} onClick={() => openBook({ service: svcKey(3) })}><CalendarPlus />Plan a workshop</button>
+          <div className="mini-cards" style={{ marginTop: 22 }}>{S.training_cards.map((c, i) => <div key={i} className="mcard"><Icon name={c.icon} /><b>{c.title}</b><small>{c.text}</small></div>)}</div>
         </div>
-        <div className="mini-cards">{S.training_cards.map((c, i) => <div key={i} className="mcard"><Icon name={c.icon} /><b>{c.title}</b><small>{c.text}</small></div>)}</div>
+        <Detail c={card('training')} onBook={book(3)} />
       </div>
       <div className="wrap" style={{ marginTop: 50 }}><CtaBand title={C.cta.services_title} text={C.cta.services_text} /></div>
     </section>

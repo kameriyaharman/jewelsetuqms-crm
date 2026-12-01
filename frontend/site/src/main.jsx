@@ -5,6 +5,7 @@ import { SiteProvider } from './site';
 import App from './App';
 import './site.css';
 import './gx.css';
+import './hx.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

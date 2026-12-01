@@ -150,3 +150,7 @@
   .clist button { white-space: nowrap; }
   .kpis { grid-template-columns: 1fr 1fr; gap: 10px; } .kpi .v { font-size: 30px; }
 }
+.alogo { display: inline-flex; flex-direction: column; gap: 4px; }
+.alogo img { height: 44px; width: auto; background: #fff; border-radius: 10px; padding: 6px 10px; box-sizing: content-box; }
+.alogo small { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--gold-l, #e8d28a); padding-left: 2px; }
+.alogin .alogo small { color: var(--gold-d, #a67f1a); }

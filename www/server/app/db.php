@@ -92,8 +92,9 @@ function db_install(): void {
 /** Additive migrations for databases created by an earlier version. */
 function db_migrate(): void {
     $ver = (int)setting('schema_version', '1');
-    if ($ver >= 12) return;
+    if ($ver >= 13) return;
     if ($ver === 11) { db_migrate_v12(); return; }
+    if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
     if ($ver === 9) { db_migrate_v10(); return; }
     if ($ver === 8) { db_migrate_v9(); return; }
@@ -214,6 +215,21 @@ function db_migrate_v12(): void {
     }
     foreach (['att_full_hrs' => '8', 'att_half_hrs' => '4', 'att_weekoff' => '0', 'att_late_grace' => '3', 'att_hd_on_late' => '0'] as $k => $v) if (setting($k, '') === '') set_setting($k, $v);
     set_setting('schema_version', '12');
+    db_migrate_v13();
+}
+/** v13: website PDF library — category, version line, page count, file size, email gate, order. */
+function db_migrate_v13(): void {
+    $V = is_sqlite() ? 'TEXT' : 'VARCHAR(160)';
+    foreach (['category' => $V, 'meta' => $V, 'pages' => 'INT', 'file_size' => 'INT', 'gated' => 'INT DEFAULT 0', 'sort' => 'INT DEFAULT 0', 'sample' => 'INT DEFAULT 0'] as $c => $t) {
+        try { db()->query("SELECT $c FROM site_magnets LIMIT 1"); } catch (Throwable $e) { db()->exec("ALTER TABLE site_magnets ADD COLUMN $c $t NULL"); }
+    }
+    // existing lead magnets stay email-gated; give the starter library its categories
+    db()->exec("UPDATE site_magnets SET gated=1 WHERE gated IS NULL OR gated=0");
+    db()->exec("UPDATE site_magnets SET category='AQL & Standards', meta='Quick-reference chart · 1 page' WHERE category IS NULL AND title LIKE '%AQL%'");
+    if (!(int)val("SELECT COUNT(*) FROM site_magnets WHERE sample=1"))
+        insert('site_magnets', ['title' => 'Sample Pre-Shipment Inspection (PSI) Certificate', 'description' => 'An example JEWELSETU pre-shipment AQL certificate — lot details, checkpoint findings, accept / reject numbers and the lot status stamp. Illustrative data.',
+            'category' => 'Sample Reports', 'meta' => 'Sample certificate · 1 page', 'pages' => 1, 'active' => 1, 'gated' => 0, 'sample' => 1, 'sort' => 99, 'created_at' => now()]);
+    set_setting('schema_version', '13');
 }
 function site_tables(): void {
     $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';

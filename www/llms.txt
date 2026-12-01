@@ -8,7 +8,7 @@ auditing, and Total Quality Management (TQM) consultancy based in Jaipur, India.
 buying houses across North America, Europe, and the UK)
 - **Founder & Principal Consultant:** Sanket Shrivastava
 - **Credentials & Experience:**
-  - 18+ years of leadership experience in jewellery manufacturing operations, TQM, and 
+  - 20+ years of leadership experience in jewellery manufacturing operations, TQM, and 
 international quality compliance.
   - Former India Q.C. Head at Juwelo TV (Germany) [2020–2025].
   - Former QA Manager at Melorra and 13 years in QA leadership (Deputy Manager) at GemsTV UK 
@@ -35,6 +35,14 @@ overall repair rates.
    - Proprietary cloud-based QC management system featuring real-time inspector GPS check-
 in/out, bulk SKU job cards, hold-for-approval workflows, and automated photo-backed 
 inspection reports.
+## Key pages
+- [Quality services](https://www.jewelsetuqms.in/services): inspections (PSI, DUPRO, 100% piece-by-piece, AQL), factory & compliance audits, Lean QMS retainers, technical training
+- [Quality manuals & PDF downloads](https://www.jewelsetuqms.in/resources): quality manual, ANSI/ASQ Z1.4 AQL chart, QC checklists, sample pre-shipment certificate, AQL sample-size calculator
+- [Q-Track portal](https://www.jewelsetuqms.in/q-track): live QC traceability for clients, vendors and field auditors
+- [Knowledge Hub](https://www.jewelsetuqms.in/blog): technical articles on AQL sampling, casting defects and export compliance
+- [Founder](https://www.jewelsetuqms.in/about): Sanket Shrivastava — 20+ years of jewellery QA leadership
+- [Verify a certificate](https://www.jewelsetuqms.in/verify)
+
 ## Contact Information
 - **Email:** info@jewelsetuqms.in | jewelsetu.jqc@gmail.com
 - **Phone / WhatsApp:** +91 8005933787

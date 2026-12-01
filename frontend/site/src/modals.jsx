@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Calendar, Camera, Check, CheckCircle2, Clock, Download, FileText, Info, Lightbulb, MapPin, MessageCircle, Send, ShieldCheck, UploadCloud, X, ZoomIn, CalendarPlus } from 'lucide-react';
 import { upload } from './api';
 import { useSite, waLink, media } from './site';
-import { Icon, Logo } from './icons';
+import { Icon } from './icons';
 
 /* Estimated ANSI/ASQ Z1.4 Level II sample size for a batch bucket */
 const aqlFor = (q = '') => q.startsWith('<') ? '32–50 pcs' : q.startsWith('500') ? '80–125 pcs' : q.startsWith('2k') ? '125–200 pcs' : q.startsWith('10k') ? '200–315 pcs' : '';
@@ -135,7 +135,7 @@ export function ReportModal() {
   const pass = String(R.status || 'PASS').toUpperCase() !== 'FAIL';
   return <div className="ovl" onMouseDown={(e) => e.target === e.currentTarget && close()}>
     <div className="certm" role="dialog" aria-modal="true" aria-label="Sample QC report">
-      <div className="ch"><Logo C={C} light /><div className="r"><small>CERTIFICATE NO.</small><b>{R.cert_no}</b></div></div>
+      <div className="ch"><span className="cert-logo"><img src={(import.meta.env.BASE_URL || '/') + 'img/logo-t.png'} alt="Jewelsetu Quality Services" /></span><div className="r"><small>CERTIFICATE NO.</small><b>{R.cert_no}</b></div></div>
       <div className="cb">
         <div className="wm">SAMPLE</div>
         <div className="std">— {R.standard} —</div>
@@ -159,8 +159,7 @@ export function ReportModal() {
       </div>
       <div className="cf">
         <span className="n"><Info />Sample data for illustration — real certificates issue within 24 hours.</span>
-        {R.sample_pdf ? <a className="btn btn-line btn-sm" href={media(R.sample_pdf)} target="_blank" rel="noopener"><Download />Download sample PDF</a>
-          : <button className="btn btn-line btn-sm" onClick={() => window.print()}><Download />Download sample PDF</button>}
+        <a className="btn btn-line btn-sm" href={R.sample_pdf ? media(R.sample_pdf) : (import.meta.env.BASE_URL || '/') + 'api/site/pub/sample-report?dl=1'} target="_blank" rel="noopener" title="JEWELSETU sample pre-shipment certificate (PDF, 1 page)"><Download />Download sample PDF</a>
         <button className="btn btn-gold btn-sm" onClick={() => { close(); openBook({ service: C.booking.services[0]?.key }); }}><CalendarPlus />Book a Pilot Audit</button>
       </div>
     </div>

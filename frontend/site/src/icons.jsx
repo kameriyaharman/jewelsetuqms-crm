@@ -1,6 +1,7 @@
 import {
   ScanSearch, Factory, Layers, GraduationCap, CalendarPlus, UserCheck, Camera, FileCheck2, RefreshCcw, Globe, Package, Store, Loader, ListChecks, Sigma,
   BarChart3, Radar, Box, Shapes, Network, Flame, PenTool, Sparkles, Gem, ZoomIn, ClipboardCheck, BadgeCheck, Briefcase, Award, ShieldCheck, Building2, Users, BookOpen, Trophy, Lightbulb,
+  Zap, Microscope, TrendingUp, Timer,
 } from 'lucide-react';
 
 /** Icons that admins can pick for cards (by name). */
@@ -9,6 +10,7 @@ export const ICONS = {
   refresh: RefreshCcw, globe: Globe, package: Package, store: Store, loader: Loader, listcheck: ListChecks, sigma: Sigma, chart: BarChart3, radar: Radar, box: Box,
   shapes: Shapes, network: Network, flame: Flame, pen: PenTool, sparkles: Sparkles, gem: Gem, zoom: ZoomIn, clipboard: ClipboardCheck, badgecheck: BadgeCheck,
   briefcase: Briefcase, award: Award, shield: ShieldCheck, building: Building2, users: Users, book: BookOpen, trophy: Trophy, bulb: Lightbulb,
+  zap: Zap, microscope: Microscope, trending: TrendingUp, timer: Timer,
 };
 export function Icon({ name, ...p }) { const I = ICONS[name] || Sparkles; return <I {...p} />; }
 
