@@ -289,3 +289,5 @@ body.protect img { -webkit-user-drag: none; user-drag: none; }
 /* italic gold words: give the slanted last letter room so the gradient text is not clipped */
 em.g { padding-right: .14em; margin-right: -.06em; }
 em.g .hw { padding: 0 .14em 0 .04em; margin: 0 -.14em 0 -.04em; }
+/* when an italic gold phrase wraps onto two lines, every line piece keeps its own right padding */
+em.g { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
