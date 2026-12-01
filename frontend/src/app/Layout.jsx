@@ -26,21 +26,24 @@ function menuFor(role, flags, c) {
 
 export function Shell() {
   const { me, logout } = useAuth(); const u = me.user; const loc = useLocation(); const nav = useNavigate();
-  const [open, setOpen] = useState(false);
-  useEffect(() => { setOpen(false); }, [loc.pathname]);
-  useEffect(() => { document.body.classList.toggle('nav-open', open); }, [open]);
+  // the mobile menu is driven by one body class (the burger lives in each Page header) — open and close it the same way
+  const setOpen = (v) => document.body.classList.toggle('nav-open', typeof v === 'function' ? v(document.body.classList.contains('nav-open')) : !!v);
+  const close = () => document.body.classList.remove('nav-open');
+  useEffect(() => { close(); }, [loc.pathname, loc.search]);
+  useEffect(() => { const k = (e) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', k); window.__closeNav = () => { const o = document.body.classList.contains('nav-open'); close(); return o; };
+    return () => { window.removeEventListener('keydown', k); close(); }; }, []);
   const portal = u.role === 'client' ? 'CLIENT PORTAL' : u.role === 'vendor' ? 'VENDOR PORTAL' : 'INTERNAL PORTAL';
   return <div className="shell">
     <aside className="side">
       <Link className="brand" to="/"><img src={import.meta.env.BASE_URL + 'img/mark-t.png'} alt="" /><span><b>JEWELSETU</b><small>Q-TRACK · QC SYSTEM</small></span></Link>
       <div className="portal-tag">{portal}</div>
-      <nav>{menuFor(u.role, me.flags, me.counts || {}).map((m, i) => m[0] === '_' ? <div key={i} className="nav-h">{m[1]}</div> :
+      <nav onClick={(e) => { if (e.target.closest('a')) close(); }}>{menuFor(u.role, me.flags, me.counts || {}).map((m, i) => m[0] === '_' ? <div key={i} className="nav-h">{m[1]}</div> :
         <NavLink key={m[0]} to={'/' + m[0]} className={({ isActive }) => (isActive ? 'on' : '')}><Icon n={m[2]} /><span>{m[1]}</span>{m[3] ? <em>{m[3]}</em> : null}</NavLink>)}</nav>
-      <div className="me"><Link to="/profile" title="My profile & photo" style={{ display: 'contents', color: 'inherit' }}><Avatar name={u.name} photo={u.photo} className="av" /><div><b>{u.name}</b><small>{u.role_label} · {u.org}</small></div></Link>
+      <div className="me"><Link to="/profile" onClick={close} title="My profile & photo" style={{ display: 'contents', color: 'inherit' }}><Avatar name={u.name} photo={u.photo} className="av" /><div><b>{u.name}</b><small>{u.role_label} · {u.org}</small></div></Link>
         <a href="#" title="Logout" onClick={async (e) => { e.preventDefault(); await logout(); nav('/login'); }}><Icon n="logout" /></a></div>
     </aside>
     <main className="main"><Outlet context={{ setOpen }} /></main>
-    <div className="scrim" onClick={() => setOpen(false)} />
+    <div className="scrim" onClick={close} />
   </div>;
 }
 

@@ -151,8 +151,12 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() { try { unregisterReceiver(doneReceiver); } catch (Exception ignored) {} super.onDestroy(); }
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
-        if (offline.getVisibility() == View.VISIBLE && web.canGoBack()) { offline.setVisibility(View.GONE); web.goBack(); }
-        else if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+        if (offline.getVisibility() == View.VISIBLE) { if (web.canGoBack()) { offline.setVisibility(View.GONE); web.goBack(); } else super.onBackPressed(); return; }
+        // phone Back first closes the side menu / an open popup, then goes to the previous screen
+        web.evaluateJavascript("(function(){var d=document.querySelector('dialog[open]');if(d){d.close();return 'x';}if(window.__closeNav&&window.__closeNav())return 'x';return '';})()", r -> {
+            if (r != null && r.contains("x")) return;
+            if (web.canGoBack()) web.goBack(); else finish();
+        });
     }
 
     /** our site stays inside the app; everything else (WhatsApp, tel:, mailto:, maps, other sites) opens outside */
