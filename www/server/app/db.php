@@ -92,7 +92,8 @@ function db_install(): void {
 /** Additive migrations for databases created by an earlier version. */
 function db_migrate(): void {
     $ver = (int)setting('schema_version', '1');
-    if ($ver >= 13) return;
+    if ($ver === 13) { db_migrate_v14(); return; }
+    if ($ver >= 14) return;
     if ($ver === 11) { db_migrate_v12(); return; }
     if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
@@ -230,6 +231,31 @@ function db_migrate_v13(): void {
         insert('site_magnets', ['title' => 'Sample Pre-Shipment Inspection (PSI) Certificate', 'description' => 'An example JEWELSETU pre-shipment AQL certificate — lot details, checkpoint findings, accept / reject numbers and the lot status stamp. Illustrative data.',
             'category' => 'Sample Reports', 'meta' => 'Sample certificate · 1 page', 'pages' => 1, 'active' => 1, 'gated' => 0, 'sample' => 1, 'sort' => 99, 'created_at' => now()]);
     set_setting('schema_version', '13');
+    db_migrate_v14();
+}
+/** v14 — Task engine, task activity thread, team chat (channels / DMs / groups / job threads). */
+function db_migrate_v14(): void {
+    $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
+    $engine = is_sqlite() ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    $T = 'VARCHAR(255)'; $DT = is_sqlite() ? 'TEXT' : 'DATETIME'; $D = is_sqlite() ? 'TEXT' : 'DATE';
+    $tables = [
+        'tasks' => "id $pk, task_no VARCHAR(30) NULL, title $T NOT NULL, description TEXT NULL, type VARCHAR(30) DEFAULT 'GENERAL', priority VARCHAR(10) DEFAULT 'MEDIUM',
+            status VARCHAR(20) DEFAULT 'PENDING', assignee_id INT NULL, assigned_by INT NULL, client_id INT NULL, vendor_id INT NULL, job_id INT NULL, item_id INT NULL,
+            po_no VARCHAR(60) NULL, sku VARCHAR(80) NULL, due_date $D NULL, extra TEXT NULL, started_at $DT NULL, completed_at $DT NULL, minutes INT DEFAULT 0,
+            overdue_alert INT DEFAULT 0, source VARCHAR(30) NULL, created_at $DT NULL, updated_at $DT NULL",
+        'task_activity' => "id $pk, task_id INT NOT NULL, user_id INT NULL, kind VARCHAR(20) DEFAULT 'comment', text TEXT NULL, file_path $T NULL, file_name $T NULL, created_at $DT NULL",
+        'chat_channels' => "id $pk, name $T NULL, kind VARCHAR(10) DEFAULT 'group', audience VARCHAR(10) NULL, job_id INT NULL, dm_key VARCHAR(40) NULL, created_by INT NULL, last_at $DT NULL, created_at $DT NULL",
+        'chat_members' => "id $pk, channel_id INT NOT NULL, user_id INT NOT NULL, last_read INT DEFAULT 0, joined_at $DT NULL",
+        'chat_messages' => "id $pk, channel_id INT NOT NULL, user_id INT NULL, body TEXT NULL, file_path $T NULL, file_name $T NULL, created_at $DT NULL",
+    ];
+    foreach ($tables as $name => $cols) db()->exec("CREATE TABLE IF NOT EXISTS $name ($cols)$engine");
+    foreach (['tasks' => ['assignee_id', 'status', 'vendor_id', 'job_id'], 'task_activity' => ['task_id'], 'chat_members' => ['channel_id', 'user_id'], 'chat_messages' => ['channel_id']] as $t => $cs)
+        foreach ($cs as $c) { try { db()->exec(is_sqlite() ? "CREATE INDEX IF NOT EXISTS ix_{$t}_$c ON $t($c)" : "CREATE INDEX ix_{$t}_$c ON $t($c)"); } catch (Throwable $e) {} }
+    if (!(int)val("SELECT COUNT(*) FROM chat_channels WHERE kind='channel'")) {
+        insert('chat_channels', ['name' => 'General', 'kind' => 'channel', 'audience' => 'all', 'created_at' => now(), 'last_at' => now()]);
+        insert('chat_channels', ['name' => 'Field Team', 'kind' => 'channel', 'audience' => 'field', 'created_at' => now(), 'last_at' => now()]);
+    }
+    set_setting('schema_version', '14');
 }
 function site_tables(): void {
     $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';

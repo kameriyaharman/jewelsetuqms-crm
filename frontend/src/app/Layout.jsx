@@ -6,16 +6,26 @@ import { flushQueue, queue } from './api';
 
 function menuFor(role, flags, c) {
   switch (role) {
-    case 'super_admin': return [['dashboard', 'Dashboard', 'grid'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'], ['mapping', 'Client–Vendor Mapping', 'link'],
-      ['_', 'QC Management'], ['requests', 'QC Requests', 'inbox', c.requests], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs', 'clip'], ['schedule', 'QC Schedule', 'cal'], ['review', 'Pending Review', 'eye', c.review],
-      ['_', 'Insight'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals', 'book'], ['approvals', 'Holds & Concessions', 'pause', c.approvals],
-      ['_', 'Admin'], ['team', 'Team', 'users'], ['attendance', 'HR Attendance & Payroll', 'clock'], ['settings', 'Settings', 'cog']];
-    case 'back_office': return [['dashboard', 'Dashboard', 'grid'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'],
-      ['_', 'QC Management'], ['requests', 'QC Requests', 'inbox', c.requests], ['request/new', 'New QC Request', 'plus'], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs', 'clip'], ['schedule', 'QC Schedule', 'cal'],
-      ['_', 'Data'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['attendance', 'HR Attendance & Payroll', 'clock'], ['settings', 'Masters', 'cog']];
-    case 'qc_manager': return [['dashboard', 'Dashboard', 'grid'], ['vendors', 'Vendors', 'factory'],
-      ['_', 'QC Management'], ['requests', 'QC Requests', 'inbox'], ['jobs', 'QC Jobs & Assign', 'clip'], ['schedule', 'QC Schedule', 'cal'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals],
-      ['_', 'Insight'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['attendance', 'HR Attendance & Payroll', 'clock'], ['settings', 'Masters', 'cog']];
+    case 'super_admin': return [
+      ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
+      ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs & Assign', 'clip'], ['schedule', 'QC Schedule', 'cal'],
+      ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
+      ['_', 'Reviews / Approvals'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals],
+      ['_', 'Reports / Dashboards'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
+      ['_', 'Admin'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'], ['mapping', 'Client–Vendor Mapping', 'link'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Settings', 'cog']];
+    case 'back_office': return [
+      ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
+      ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['request/new', 'New QC Request', 'plus'], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs', 'clip'], ['schedule', 'QC Schedule', 'cal'],
+      ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
+      ['_', 'Reports / Dashboards'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
+      ['_', 'Admin'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Masters', 'cog']];
+    case 'qc_manager': return [
+      ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
+      ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox'], ['jobs', 'QC Jobs & Assign', 'clip'], ['schedule', 'QC Schedule', 'cal'],
+      ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
+      ['_', 'Reviews / Approvals'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals],
+      ['_', 'Reports / Dashboards'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
+      ['_', 'Admin'], ['vendors', 'Vendors', 'factory'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Masters', 'cog']];
     case 'client': return [['client', 'Dashboard', 'grid'], ['requests', 'QC Requests', 'inbox'], ...(flags.enable_client_qc_request ? [['request/new', 'Request QC', 'plus']] : []),
       ['vendors', 'My Vendors', 'factory'], ['schedule', 'QC Schedule', 'cal'], ['approvals', 'Approvals', 'check', c.approvals], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals & Instructions', 'book']];
     case 'vendor': return [['vendor', 'Dashboard', 'grid'], ...(flags.enable_vendor_qc_request ? [['request/new', 'New QC Request', 'plus'], ['import', 'Bulk Excel Request', 'upload']] : []),
@@ -38,7 +48,7 @@ export function Shell() {
       <Link className="brand" to="/"><img src={import.meta.env.BASE_URL + 'img/mark-t.png'} alt="" /><span><b>JEWELSETU</b><small>Q-TRACK · QC SYSTEM</small></span></Link>
       <div className="portal-tag">{portal}</div>
       <nav onClick={(e) => { if (e.target.closest('a')) close(); }}>{menuFor(u.role, me.flags, me.counts || {}).map((m, i) => m[0] === '_' ? <div key={i} className="nav-h">{m[1]}</div> :
-        <NavLink key={m[0]} to={'/' + m[0]} className={({ isActive }) => (isActive ? 'on' : '')}><Icon n={m[2]} /><span>{m[1]}</span>{m[3] ? <em>{m[3]}</em> : null}</NavLink>)}</nav>
+        <NavLink key={m[0]} to={'/' + m[0]} className={({ isActive }) => (isActive ? 'on' : '')}><Icon n={m[2]} /><span>{m[1]}</span>{m[3] ? <em className={m[4] ? 'red' : ''} title={m[4] ? m[4] + ' overdue' : ''}>{m[3]}</em> : null}</NavLink>)}</nav>
       <div className="me"><Link to="/profile" onClick={close} title="My profile & photo" style={{ display: 'contents', color: 'inherit' }}><Avatar name={u.name} photo={u.photo} className="av" /><div><b>{u.name}</b><small>{u.role_label} · {u.org}</small></div></Link>
         <a href="#" title="Logout" onClick={async (e) => { e.preventDefault(); await logout(); nav('/login'); }}><Icon n="logout" /></a></div>
     </aside>
@@ -74,16 +84,17 @@ export function MShell() {
     return () => { document.body.classList.remove('mob'); window.removeEventListener('online', on); window.removeEventListener('offline', on); window.removeEventListener('qt-queue', qq); };
   }, []);
   useEffect(() => { document.body.classList.toggle('offline', !online); }, [online]);
-  const tab = loc.pathname.startsWith('/app/history') ? 'history' : loc.pathname.startsWith('/app/alerts') ? 'alerts' : loc.pathname.startsWith('/app/profile') ? 'profile' : 'home';
-  const unread = me?.counts?.unread || 0;
+  const P = loc.pathname; const tab = ['history', 'tasks', 'chat', 'alerts', 'profile'].find((k) => P.startsWith('/app/' + k)) || 'home';
+  const c = me?.counts || {}; const unread = c.unread || 0;
   return <div className="mapp">
     <Outlet context={{ online, qn }} />
-    <nav className="mtabs">
+    <nav className={'mtabs n' + (me?.flags?.inspector_new_job ? 6 : 5)}>
       <Link to="/app" className={tab === 'home' ? 'on' : ''}><Icon n="home" />Home</Link>
       <Link to="/app/history" className={tab === 'history' ? 'on' : ''}><Icon n="clip" />My QC</Link>
-      {me?.flags?.inspector_new_job ? <Link to="/app/new" className="scanbtn"><Icon n="plus" />New QC</Link> : <span />}
+      <Link to="/app/tasks" className={tab === 'tasks' ? 'on' : ''}><Icon n="check" />Tasks{c.tasks ? <i className={c.overdue ? '' : 'blue'}>{c.tasks}</i> : null}</Link>
+      {me?.flags?.inspector_new_job ? <Link to="/app/new" className="scanbtn"><Icon n="plus" />New QC</Link> : null}
+      <Link to="/app/chat" className={tab === 'chat' ? 'on' : ''}><Icon n="chat" />Chat{c.chat ? <i>{c.chat}</i> : null}</Link>
       <Link to="/app/alerts" className={tab === 'alerts' ? 'on' : ''}><Icon n="bell" />Alerts{unread ? <i>{unread}</i> : null}</Link>
-      <Link to="/app/profile" className={tab === 'profile' ? 'on' : ''}><Icon n="user" />Profile</Link>
     </nav>
   </div>;
 }
@@ -93,13 +104,13 @@ export function EShell() {
   return <div className="mapp eshell"><Outlet context={{ online: true, qn: 0 }} /></div>;
 }
 export function MPage({ title, back, right, children }) {
-  const nav = useNavigate();
+  const nav = useNavigate(); const { me } = useAuth();
   useEffect(() => { document.title = title + ' · Q-TRACK Inspector'; }, [title]);
   return <>
     <header className="mtop">
       {back ? <a className="mback" href="#" onClick={(e) => { e.preventDefault(); nav(back); }}>‹</a> : <img src={import.meta.env.BASE_URL + 'img/mark-t.png'} className="mlogo" alt="" />}
       <div className="mtitle">{title}</div>
-      <div className="mright">{right}<span className={'net' + (navigator.onLine ? '' : ' off')}>●</span></div>
+      <div className="mright">{right}<span className={'net' + (navigator.onLine ? '' : ' off')}>●</span>{!back && me?.user && <Link to="/app/profile" className="mprof" title="Profile"><Avatar name={me.user.name} photo={me.user.photo} size={28} /></Link>}</div>
     </header>
     <div className="mbody">{children}</div>
   </>;

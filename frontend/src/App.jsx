@@ -27,6 +27,10 @@ import { ClientDash, VendorDash } from './pages/PortalDash';
 import { Notifications, Profile } from './pages/Account';
 import { AppHome, AppJob, AppVendor, AppHistory, AppAlerts, AppProfile } from './pages/Inspector';
 import AppInspect from './pages/AppInspect';
+import MyTasks, { AppTask, AppTasks, TeamTasks } from './pages/Tasks';
+import Chat, { AppChat } from './pages/Chat';
+import { useParams } from 'react-router-dom';
+const ToApp = ({ k }) => { const { id } = useParams(); return <Navigate to={`/app/${k}/${id}`} replace />; };
 import AppNewJob from './pages/AppNewJob';
 
 const INT = ['super_admin', 'back_office', 'qc_manager'];
@@ -55,11 +59,22 @@ export default function App() {
       <Route path="/app/history" element={<AppHistory />} />
       <Route path="/app/alerts" element={<AppAlerts />} />
       <Route path="/app/profile" element={<AppProfile />} />
+      <Route path="/app/tasks" element={<AppTasks />} />
+      <Route path="/app/tasks/:id" element={<AppTask />} />
+      <Route path="/app/chat" element={<AppChat />} />
+      <Route path="/app/chat/:id" element={<AppChat />} />
     </Route>
     <Route element={G(['super_admin'], <EShell />)}>
       <Route path="/edit/:id" element={<AppInspect />} />
     </Route>
+    {role === 'inspector' && <><Route path="/tasks/:id" element={<ToApp k="tasks" />} /><Route path="/chat/:id" element={<ToApp k="chat" />} /><Route path="/tasks" element={<Navigate to="/app/tasks" replace />} /><Route path="/chat" element={<Navigate to="/app/chat" replace />} /></>}
     <Route element={role === 'inspector' ? <Navigate to="/app" replace /> : <Shell />}>
+      <Route path="/tasks" element={G(INT, <MyTasks />)} />
+      <Route path="/tasks/:id" element={G(INT, <MyTasks />)} />
+      <Route path="/team-tasks" element={G(INT, <TeamTasks />)} />
+      <Route path="/team-tasks/:id" element={G(INT, <TeamTasks />)} />
+      <Route path="/chat" element={G(INT, <Chat />)} />
+      <Route path="/chat/:id" element={G(INT, <Chat />)} />
       <Route path="/dashboard" element={G(INT, <Dashboard />)} />
       <Route path="/client" element={G(['client'], <ClientDash />)} />
       <Route path="/vendor" element={G(['vendor'], <VendorDash />)} />

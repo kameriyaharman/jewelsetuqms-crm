@@ -32,7 +32,7 @@ function att_tick(bool $force = false): void {
 
 /** Admin-configurable HR attendance rules (Master Settings). */
 function att_rules(): array {
-    $d = ['att_late_after' => '10:30', 'att_remind_at' => '20:00', 'att_full_hrs' => '8', 'att_half_hrs' => '4', 'att_weekoff' => '0', 'att_late_grace' => '3', 'att_hd_on_late' => '0', 'att_leave_paid' => '1'];
+    $d = ['att_late_after' => '10:30', 'att_early_before' => '18:00', 'att_remind_at' => '20:00', 'att_full_hrs' => '8', 'att_half_hrs' => '4', 'att_weekoff' => '0', 'att_late_grace' => '3', 'att_hd_on_late' => '0', 'att_leave_paid' => '1'];
     foreach ($d as $k => $v) $d[$k] = setting($k, $v); return $d;
 }
 function att_hm(int $min): string { return intdiv($min, 60) . 'h ' . str_pad((string)($min % 60), 2, '0', STR_PAD_LEFT) . 'm'; }
@@ -55,7 +55,7 @@ function att_month(string $ym, int $uid = 0): array {
     $S = []; foreach ($ses as $s) $S[$s['user_id']][substr($s['at'], 0, 10)][] = $s;
     $rows = []; $sum = []; $reg = [];
     foreach ($users as $u) {
-        $t = ['present' => 0, 'half' => 0, 'short' => 0, 'leave' => 0, 'absent' => 0, 'weekoff' => 0, 'min' => 0, 'net' => 0, 'transit' => 0, 'visits' => 0, 'missed' => 0, 'late' => 0, 'pcs' => 0, 'designs' => 0, 'days_worked' => 0];
+        $t = ['present' => 0, 'half' => 0, 'short' => 0, 'leave' => 0, 'absent' => 0, 'weekoff' => 0, 'min' => 0, 'net' => 0, 'transit' => 0, 'visits' => 0, 'missed' => 0, 'late' => 0, 'early' => 0, 'pcs' => 0, 'designs' => 0, 'days_worked' => 0];
         for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime("$d +1 day"))) {
             $list = $S[$u['id']][$d] ?? []; $wk = $W[$u['id']][$d] ?? null; $sessions = []; $dayMin = 0; $flags = [];
             foreach ($list as $s) {
@@ -75,6 +75,8 @@ function att_month(string $ym, int $uid = 0): array {
             $C = att_day_calc($list); $live = $C['open'] && $d === today();
             $isLate = $first && substr($first, 11, 5) > $late;
             if ($isLate) { $t['late']++; $flags[] = 'LATE ARRIVAL'; }
+            $eb = (string)$R['att_early_before']; $isEarly = $eb !== '' && $list && !$C['open'] && $C['last_out'] && substr($C['last_out'], 11, 5) < $eb && substr($C['last_out'], 0, 10) === $d;
+            if ($isEarly) { $t['early']++; $flags[] = 'EARLY LEAVE'; }
             if ($list || $wk) {
                 $status = 'PRESENT';
                 if ($list && $fullH > 0 && !$live && $C['net'] < $fullH * 60 && !($C['open'] && !$C['last_out'])) $status = $C['net'] >= $halfH * 60 ? 'HALF DAY' : 'SHORT DAY';
@@ -99,7 +101,7 @@ function att_month(string $ym, int $uid = 0): array {
         $sum[] = ['uid' => (int)$u['id'], 'name' => $u['name'], 'code' => $u['emp_code'], 'location' => $u['location']] + $t;
     }
     usort($rows, fn($a, $b) => [$a['date'], $a['insp']] <=> [$b['date'], $b['insp']]);
-    $T = ['present' => 0, 'half' => 0, 'short' => 0, 'leave' => 0, 'absent' => 0, 'weekoff' => 0, 'min' => 0, 'net' => 0, 'transit' => 0, 'payable' => 0, 'visits' => 0, 'missed' => 0, 'late' => 0, 'pcs' => 0, 'designs' => 0];
+    $T = ['present' => 0, 'half' => 0, 'short' => 0, 'leave' => 0, 'absent' => 0, 'weekoff' => 0, 'min' => 0, 'net' => 0, 'transit' => 0, 'payable' => 0, 'visits' => 0, 'missed' => 0, 'late' => 0, 'early' => 0, 'pcs' => 0, 'designs' => 0];
     foreach ($sum as $s) foreach ($T as $k => $_) $T[$k] += $s[$k];
     uasort($reg, fn($a, $b) => $b['visits'] <=> $a['visits']);
     return ['month' => $ym, 'from' => $from, 'to' => $to, 'late_after' => $late, 'remind_at' => setting('att_remind_at', '20:00'), 'users' => array_map(fn($u) => ['id' => (int)$u['id'], 'label' => $u['emp_code'] . ' · ' . $u['name']], all("SELECT id, name, emp_code FROM users WHERE role='inspector' AND status='ACTIVE' ORDER BY emp_code")),
@@ -128,6 +130,7 @@ api('POST', 'attendance/fix', ['super_admin', 'qc_manager'], function () {
 
 api('POST', 'attendance/settings', ['super_admin'], function () {
     foreach (['att_late_after', 'att_remind_at'] as $k) { $v = (string)in_($k); if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v)) fail('Time like 10:30.'); set_setting($k, $v); }
+    $eb = (string)in_('att_early_before'); if ($eb !== '' && !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $eb)) fail('Early-leave time like 18:00 (or leave empty to switch off).'); set_setting('att_early_before', $eb);
     $full = (float)in_('att_full_hrs', 8); $half = (float)in_('att_half_hrs', 4);
     if ($full < 0 || $full > 16 || $half < 0 || $half > $full) fail('Full-day hours 0–16 and half-day hours must be less than full-day hours.');
     $w = (int)in_('att_weekoff', 0); if ($w < -1 || $w > 6) fail('Choose the weekly off day.');
@@ -145,9 +148,9 @@ api('GET', 'attendance/export', ['super_admin', 'qc_manager', 'back_office'], fu
     $tm = fn($s) => $s ? date('h:i A', strtotime($s)) : '—';
     $R = $A['rules']; $wdn = ['-1' => 'None', '0' => 'Sunday', '1' => 'Monday', '2' => 'Tuesday', '3' => 'Wednesday', '4' => 'Thursday', '5' => 'Friday', '6' => 'Saturday'][$R['att_weekoff']] ?? 'Sunday';
     $s1 = [["JEWELSETU Q-TRACK · HR Attendance & Payroll Register · $mon"], ["Rules: full day ≥ {$R['att_full_hrs']} h net shift · half day ≥ {$R['att_half_hrs']} h · late after {$R['att_late_after']} · weekly off $wdn · net shift = first check-in to last check-out"],
-        ['Emp code', 'Inspector', 'Base', 'Full days (P)', 'Half days (HD)', 'Short days (SD)', 'Leave (L)', 'Week off (WO)', 'Absent (A)', 'Payable days', 'Net shift hours', 'On-site hours', 'Transit / travel hours', 'Avg net hrs / day', 'Visits', 'Designs checked', 'Pcs checked', 'Late arrivals', 'Missed check-outs']];
-    foreach ($A['summary'] as $s) $s1[] = [$s['code'], $s['name'], $s['location'], $s['present'], $s['half'], $s['short'], $s['leave'], $s['weekoff'], $s['absent'], $s['payable'], att_hrs($s['net']), att_hrs($s['min']), att_hrs($s['transit']), att_hrs($s['avg']), $s['visits'], $s['designs'], $s['pcs'], $s['late'], $s['missed']];
-    $T = $A['totals']; $s1[] = ['TOTAL', '', '', $T['present'], $T['half'], $T['short'], $T['leave'], $T['weekoff'], $T['absent'], $T['payable'], att_hrs($T['net']), att_hrs($T['min']), att_hrs($T['transit']), '', $T['visits'], $T['designs'], $T['pcs'], $T['late'], $T['missed']];
+        ['Emp code', 'Inspector', 'Base', 'Full days (P)', 'Half days (HD)', 'Short days (SD)', 'Leave (L)', 'Week off (WO)', 'Absent (A)', 'Payable days', 'Net shift hours', 'On-site hours', 'Transit / travel hours', 'Avg net hrs / day', 'Visits', 'Designs checked', 'Pcs checked', 'Late arrivals', 'Early leaves', 'Missed check-outs']];
+    foreach ($A['summary'] as $s) $s1[] = [$s['code'], $s['name'], $s['location'], $s['present'], $s['half'], $s['short'], $s['leave'], $s['weekoff'], $s['absent'], $s['payable'], att_hrs($s['net']), att_hrs($s['min']), att_hrs($s['transit']), att_hrs($s['avg']), $s['visits'], $s['designs'], $s['pcs'], $s['late'], $s['early'], $s['missed']];
+    $T = $A['totals']; $s1[] = ['TOTAL', '', '', $T['present'], $T['half'], $T['short'], $T['leave'], $T['weekoff'], $T['absent'], $T['payable'], att_hrs($T['net']), att_hrs($T['min']), att_hrs($T['transit']), '', $T['visits'], $T['designs'], $T['pcs'], $T['late'], $T['early'], $T['missed']];
     $hd = ['Emp code', 'Inspector']; for ($i = 1; $i <= $A['days']; $i++) $hd[] = $i . ' ' . date('D', strtotime(sprintf('%s-%02d', $ym, $i)))[0];
     $sm = [["Day-by-Day HR Muster Roll · $mon"], ['P = full day · HD = half day · SD = short day · L = leave · WO = week off · A = absent'], array_merge($hd, ['P', 'HD', 'L', 'A', 'Payable'])];
     foreach ($A['summary'] as $s) { $r = [$s['code'], $s['name']]; for ($i = 1; $i <= $A['days']; $i++) $r[] = $A['muster'][$s['uid']][sprintf('%s-%02d', $ym, $i)] ?? ''; $sm[] = array_merge($r, [$s['present'], $s['half'], $s['leave'], $s['absent'], $s['payable']]); }

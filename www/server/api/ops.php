@@ -22,13 +22,17 @@ api('GET', 'jobs', R_INT, function () {
         $r['bal'] = ['order' => $o, 'accepted' => $a, 'pending' => max(0, $o - $a), 'lot' => $lot];
     }
     unset($r);
-    return ['rows' => $rows, 'counts' => $counts, 'inspectors' => all("SELECT id, emp_code, name FROM users WHERE role='inspector' AND status='ACTIVE' ORDER BY emp_code")];
+    $ins = all("SELECT id, emp_code, name FROM users WHERE role='inspector' AND status='ACTIVE' ORDER BY emp_code");
+    $wl = []; foreach (team_workload(array_column($ins, 'id') ?: [0]) as $w) $wl[$w['id']] = $w;
+    foreach ($ins as &$i) { $w = $wl[$i['id']] ?? []; $i['level'] = $w['level'] ?? null; $i['load'] = $w ? "{$w['active']} tasks · {$w['open_skus']} SKUs · {$w['jobs_today']} jobs today" : ''; } unset($i);
+    return ['rows' => $rows, 'counts' => $counts, 'inspectors' => $ins];
 });
 api('GET', 'jobs/assign', R_INT, function () {
     $job = job_load((int)in_('id')); if (!$job) fail('Not found', 404);
     $date = $job['scheduled_date'] ?: ($job['requested_date'] ?: today());
     $team = all("SELECT u.id, u.name, u.emp_code, u.location, (SELECT COUNT(*) FROM qc_jobs j WHERE j.inspector_id=u.id AND j.scheduled_date=? AND j.status IN ('ASSIGNED','IN_PROGRESS') AND j.id<>?) busy FROM users u WHERE u.role='inspector' AND u.status='ACTIVE' ORDER BY u.emp_code", [$date, $job['id']]);
-    foreach ($team as &$t) { $t['near'] = $t['location'] && stripos($job['vendor_address'] . ' ' . $job['location'], (string)$t['location']) !== false; $t['st'] = insp_status((int)$t['id'], $date, (int)$job['id']); }
+    $wl = []; foreach (team_workload(array_column($team, 'id') ?: [0]) as $w) $wl[$w['id']] = $w;
+    foreach ($team as &$t) { $w = $wl[$t['id']] ?? []; $t['level'] = $w['level'] ?? null; $t['wl'] = $w ? ['active' => $w['active'], 'overdue' => $w['overdue'], 'skus' => $w['open_skus'], 'jobs' => $w['jobs_today'], 'visits' => $w['visits_today']] : null; $t['near'] = $t['location'] && stripos($job['vendor_address'] . ' ' . $job['location'], (string)$t['location']) !== false; $t['st'] = insp_status((int)$t['id'], $date, (int)$job['id']); }
     unset($t);
     usort($team, fn($a, $b) => (['AVAILABLE' => 0, 'ASSIGNED' => 1, 'ONSITE' => 2, 'LEAVE' => 3][$a['st']['code']] <=> ['AVAILABLE' => 0, 'ASSIGNED' => 1, 'ONSITE' => 2, 'LEAVE' => 3][$b['st']['code']]) ?: strcmp((string)$a['emp_code'], (string)$b['emp_code']));
     return ['job' => $job, 'date' => $date, 'team' => $team, 'unassign_ok' => $job['inspector_id'] ? unassign_block($job) === null : true, 'is_sa' => is_role('super_admin'), 'skus' => (int)val('SELECT COUNT(*) FROM qc_items WHERE job_id=?', [$job['id']]), 'split' => true];
@@ -100,6 +104,7 @@ api('POST', 'review/action', ['super_admin', 'qc_manager'], function () {
         $dev = array_values(array_filter((array)in_('deviation', []), fn($d) => trim((string)($d['param'] ?? '')) !== ''));
         if ($final === 'CONDITIONAL' && !$dev) fail('Conditional pass needs at least one deviation line for the client.');
         $r = approve_item((int)$it['id'], $final, $note, $dev);
+        if ($final === 'FAIL') { try { task_auto_capa($job, one('SELECT * FROM qc_items WHERE id=?', [$it['id']])); } catch (Throwable $e) { error_log('[qtrack] auto capa: ' . $e->getMessage()); } }
         return ['ok' => true, 'message' => "Approved — locked PDF {$r['report_no']} generated." . ($final === 'CONDITIONAL' ? ' Sent to client for concession.' : '')];
     }
     if ($a === 'revise') {

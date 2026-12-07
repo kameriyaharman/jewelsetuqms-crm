@@ -5,6 +5,7 @@ import { MPage } from '../app/Layout';
 import { useAuth } from '../app/auth';
 import { flushQueue, pdfUrl, queue, post } from '../app/api';
 import { Badge, Empty, Icon, Loader, useApi, Thumb, Modal, useToast, Paged } from '../app/ui';
+import { JobWork } from './Tasks';
 import { fdate, fdt, initials, num } from '../app/util';
 import { PasswordForm, ProfileHead } from './Account';
 
@@ -217,6 +218,7 @@ export function AppJob() {
         <Link to={'/app/inspect/' + i.id} onClick={(e) => gate(e, i.status)} style={lock && ['PENDING', 'IN_PROGRESS'].includes(i.status) ? { opacity: 0.55 } : {}}><span className="mitem">{i.parent_id ? <span style={{ width: 52, textAlign: 'center', color: 'var(--mut)' }}>↳</span> : <Thumb src={i.img} size={52} alt={i.sku} />}<span><b className="mono">{i.sku}</b>{(i.parent_id || (L && L.lots > 1)) && <small style={{ display: 'inline' }}> · Lot {i.lot_seq || 1}</small>}<small>{i.product} · {num(i.ready_qty)} pcs · insp {num(i.insp_qty)}</small>
           {L && (L.lots > 1 || (L.accepted > 0 && !L.complete)) && <span className="cum"><span>Order {num(L.order)}</span><span className="ok">OK {num(L.accepted)}</span><span className={L.pending ? 'p' : ''}>Bal {num(L.pending)}</span></span>}</span></span><Badge s={i.status} /></Link>
         {L && L.can_add_lot && d.can_lot && <button className="bigbtn alt" style={{ margin: '0 0 8px', padding: '9px', fontSize: 13 }} onClick={() => setLot({ root: i.id, sku: i.sku, pending: L.pending, ready: L.pending })}><Icon n="plus" /> NEXT QC LOT / RE-INSPECTION</button>}</div>; })}</div></div>
+      <JobWork job={j} mobile />
       <Modal open={manOpen} title={'Client QC manual · ' + j.client_code} onClose={() => setManOpen(false)}>
         {(d.manuals || []).map((m) => <button key={m.id} className="manitem" onClick={() => setMv(m)}><span>{m.path ? (m.ext === 'pdf' ? '📕' : ['jpg', 'jpeg', 'png', 'webp'].includes(m.ext) ? '🖼️' : m.ext.startsWith('xl') ? '📗' : '📘') : '📝'}</span>
           <span style={{ flex: 1, textAlign: 'left' }}><b>{m.title}</b> <small>v{m.version}{m.badge ? ' · ' + m.badge : ''}{m.priority === 'HIGH' ? ' · MANDATORY' : ''}</small><small style={{ display: 'block' }}>{m.scope_label}</small>{m.note && <small className="mannote" style={{ display: 'block' }}>{m.note}</small>}</span><b>›</b></button>)}

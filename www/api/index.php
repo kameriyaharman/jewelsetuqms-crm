@@ -24,6 +24,7 @@ $API = [];
 /** register an endpoint: api('GET', 'dashboard', [roles], fn) — roles null = public */
 function api(string $method, string $name, ?array $roles, callable $fn): void { global $API; $API["$method $name"] = [$roles, $fn]; }
 const R_INT = ['super_admin', 'back_office', 'qc_manager'];
+const R_TEAM = ['super_admin', 'back_office', 'qc_manager', 'inspector'];
 const R_ALL = ['super_admin', 'back_office', 'qc_manager', 'inspector', 'client', 'vendor'];
 
 foreach (glob(ROOT . '/api/*.php') as $f) require $f;
@@ -36,6 +37,7 @@ if ($roles !== null) require_role(...$roles);
 if ($m === 'POST' && $path !== 'auth/login' && !str_starts_with($path, 'site/pub/')) csrf_check();
 if ($path !== 'cron/daily' && function_exists('daily_due') && daily_due()) after_response('daily_run_auto');
 if ($path !== 'cron/daily' && function_exists('att_due') && att_due()) after_response('att_tick');
+if (function_exists('task_tick') && time() - (int)setting('task_tick', '0') >= 900) { set_setting('task_tick', (string)time()); after_response('task_tick'); }
 try {
     $out = $fn();
     json_out($out ?? ['ok' => true]);

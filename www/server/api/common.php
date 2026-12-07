@@ -18,6 +18,8 @@ function nav_counts(): array {
     if (in_array($r, R_INT, true)) { $c['requests'] = (int)val("SELECT COUNT(*) FROM qc_jobs WHERE status='REQUESTED'"); $c['review'] = (int)val("SELECT COUNT(*) FROM qc_items WHERE status IN ('SUBMITTED','UNDER_REVIEW')"); }
     if ($r === 'client') $c['approvals'] = (int)val("SELECT COUNT(*) FROM qc_items i JOIN qc_jobs j ON j.id=i.job_id WHERE j.client_id=? AND (i.concession_status='PENDING' OR (i.hold_status='PENDING' AND i.hold_for='client'))", [$u['client_id']]);
     if ($r === 'vendor') $c['approvals'] = (int)val("SELECT COUNT(*) FROM qc_items i JOIN qc_jobs j ON j.id=i.job_id WHERE j.vendor_id=? AND i.hold_status='PENDING' AND i.hold_for='vendor'", [$u['vendor_id']]);
+    if (in_array($r, R_TEAM, true)) { try { $c['chat'] = chat_unread_total(); $c['tasks'] = (int)val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status<>'COMPLETED' AND (due_date IS NULL OR due_date<=?)", [$u['id'], today()]);
+        $c['overdue'] = (int)val("SELECT COUNT(*) FROM tasks WHERE assignee_id=? AND status<>'COMPLETED' AND due_date<?", [$u['id'], today()]); } catch (Throwable $e) {} }
     if (in_array($r, ['super_admin', 'qc_manager'], true)) $c['approvals'] = (int)val("SELECT COUNT(*) FROM qc_items WHERE concession_status='PENDING' OR hold_status='PENDING'");
     return $c;
 }
@@ -101,7 +103,10 @@ api('GET', 'file', R_ALL, function () {
     $man = null;
     if (str_starts_with($p, 'manuals/')) { [$w, $mp] = manual_scope_sql(); $man = one("SELECT m.file_name FROM manuals m WHERE m.path=? AND $w", array_merge([$p], $mp)); if (!$man) fail('Forbidden', 403); }
     $avatar = str_starts_with($p, 'avatars/');   // profile photos: visible to any logged-in user
-    if (!$job && !is_internal() && !$mine && !$man && !$avatar) fail('Forbidden', 403);
+    $team = false;
+    if (str_starts_with($p, 'chat/')) { $ch = one('SELECT c.* FROM chat_messages m JOIN chat_channels c ON c.id=m.channel_id WHERE m.file_path=?', [$p]); if (!$ch || !chat_can($ch)) fail('Forbidden', 403); $team = true; }
+    if (str_starts_with($p, 'tasks/')) { $tk = one('SELECT t.* FROM task_activity a JOIN tasks t ON t.id=a.task_id WHERE a.file_path=?', [$p]); if (!$tk || !task_visible($tk)) fail('Forbidden', 403); $team = true; }
+    if (!$job && !is_internal() && !$mine && !$man && !$avatar && !$team) fail('Forbidden', 403);
     $mime = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp',
         'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'csv' => 'text/csv', 'xls' => 'application/vnd.ms-excel',
         'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'doc' => 'application/msword'][strtolower(pathinfo($full, PATHINFO_EXTENSION))] ?? 'application/octet-stream';

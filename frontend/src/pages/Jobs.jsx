@@ -4,6 +4,7 @@ import { Page } from '../app/Layout';
 import { useAuth } from '../app/auth';
 import { post } from '../app/api';
 import { Badge, Empty, Icon, InspSt, Loader, Modal, Sel, useAction, useApi, useForm, Thumb, Paged } from '../app/ui';
+import { LV, Lv } from './Tasks';
 import { fdate, num, today } from '../app/util';
 
 const TABS = [['ALL', 'All'], ['UNASSIGNED', 'Unassigned'], ['ASSIGNED', 'Assigned'], ['IN_PROGRESS', 'In progress'], ['REVIEW', 'Review'], ['OPEN', 'Open / partial QC'], ['CLOSED', 'Complete / closed']];
@@ -41,8 +42,8 @@ export default function Jobs() {
           <span className="viewtog"><button className={view === 'list' ? 'on' : ''} title="List view" onClick={() => setView('list')}><Icon n="rows" /></button><button className={view === 'cards' ? 'on' : ''} title="Card view" onClick={() => setView('cards')}><Icon n="cards" /></button></span></div>
         {qs && <p className="muted" style={{ margin: '0 0 8px', fontSize: 12.5 }}>Showing {d.rows.length} job card(s) for “<b>{qs}</b>” · <a href="#" onClick={(e) => { e.preventDefault(); setSearch(''); go({ q: '' }); }}>clear</a></p>}
         {canAssign && pick.size > 0 && <div className="bulkbar"><b>{pick.size} job(s) selected</b>
-          <Sel value={bulk.inspector_id} onChange={(v) => setBulk({ ...bulk, inspector_id: v })} options={d.inspectors.map((i) => [i.id, `${i.emp_code} · ${i.name}`])} blank="Select inspector" />
-          <Sel value={bulk.inspector2_id || ''} onChange={(v) => setBulk({ ...bulk, inspector2_id: v })} options={d.inspectors.filter((i) => String(i.id) !== String(bulk.inspector_id)).map((i) => [i.id, `${i.emp_code} · ${i.name}`])} blank="+ 2nd inspector (optional)" />
+          <Sel value={bulk.inspector_id} onChange={(v) => setBulk({ ...bulk, inspector_id: v })} options={d.inspectors.map((i) => [i.id, `${i.emp_code} · ${i.name}${i.level ? ' — ' + LV[i.level][0] + ' (' + i.load + ')' : ''}`])} blank="Select inspector" />
+          <Sel value={bulk.inspector2_id || ''} onChange={(v) => setBulk({ ...bulk, inspector2_id: v })} options={d.inspectors.filter((i) => String(i.id) !== String(bulk.inspector_id)).map((i) => [i.id, `${i.emp_code} · ${i.name}${i.level ? ' — ' + LV[i.level][0] : ''}`])} blank="+ 2nd inspector (optional)" />
           <input type="date" value={bulk.date} onChange={(e) => setBulk({ ...bulk, date: e.target.value })} title="QC date (optional)" />
           <button className="btn gold" disabled={busy || !bulk.inspector_id} onClick={doBulk}>ASSIGN SELECTED ({pick.size} JOBS)</button>
           <button className="btn" style={{ background: '#fff', color: 'var(--ruby)', borderColor: '#fff' }} disabled={busy} onClick={doUnassign}>UNASSIGN SELECTED</button>
@@ -91,8 +92,9 @@ function AssignPanel({ id, onDone }) {
         {d.job.inspector_id && <label className={'rc' + (!d.unassign_ok && !d.is_sa ? ' dis' : '')} style={{ borderStyle: 'dashed' }}><input type="radio" disabled={!d.unassign_ok && !d.is_sa} checked={!F.f.inspector_id} onChange={() => F.setF({ ...F.f, inspector_id: '', inspector2_id: '' })} />
           <b> — Unassigned (move to pending pool) —</b><small>{d.unassign_ok ? 'Removes the job from the inspector\'s app; it goes back to the Unassigned tab.' : d.is_sa ? 'Inspection already started — Super Admin can force it (saved data stays).' : 'Not allowed — inspection already started / submitted.'}</small></label>}
         {d.team.map((t) => <label key={t.id} className={'rc' + (t.st.code === 'LEAVE' ? ' dis' : '')}><input type="radio" disabled={t.st.code === 'LEAVE'} checked={String(F.f.inspector_id) === String(t.id)} onChange={() => F.set('inspector_id', t.id)} />
-        <b> {t.emp_code} · {t.name}</b> <span style={{ float: 'right' }}><InspSt st={t.st} small /></span>
-        <small>{t.location} · {t.st.sub}{t.near ? ' · near vendor' : ''}</small></label>)}</div>
+        <b> {t.emp_code} · {t.name}</b> <span style={{ float: 'right', display: 'flex', gap: 4 }}>{t.level && t.level !== 'LEAVE' && <Lv l={t.level} />}<InspSt st={t.st} small /></span>
+        <small>{t.location} · {t.st.sub}{t.near ? ' · near vendor' : ''}</small>
+        {t.wl && <small className="wl-line">Workload: {t.wl.active} open tasks{t.wl.overdue ? ` (${t.wl.overdue} overdue)` : ''} · {t.wl.skus} open SKUs · {t.wl.jobs} jobs today · {t.wl.visits} visits today</small>}</label>)}</div>
       {!F.f.inspector_id && d.job.inspector_id && !d.unassign_ok && d.is_sa && <label className="chk f" style={{ color: 'var(--ruby)' }}><input type="checkbox" checked={F.f.force} onChange={(e) => F.set('force', e.target.checked)} /> I understand — force unassign although inspection has started</label>}
       {d.split && <div className="f"><label>Second inspector (2 inspectors on this job){d.skus > 1 ? ` · ${d.skus} SKUs` : ""}</label>
         <Sel value={F.f.inspector2_id} onChange={(v) => F.set('inspector2_id', v)} options={d.team.map((t) => [t.id, `${t.emp_code} · ${t.name}`])} blank="— no split —" /></div>}
