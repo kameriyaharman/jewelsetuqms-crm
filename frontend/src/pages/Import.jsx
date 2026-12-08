@@ -6,20 +6,27 @@ import { apiUrl, post, upload } from '../app/api';
 import { Empty, Icon, Kpi, Loader, Sel, useAction, useApi, useToast, Thumb } from '../app/ui';
 import { num } from '../app/util';
 
+// errors that make a QC job impossible — these must be fixed in the sheet; every other error can be passed
+const HARD = ['Select vendor', 'Unknown vendor', 'PO missing', 'SKU missing', 'Ready qty missing'];
+const canPass = (r) => r.errors.length && !r.errors.some((e) => HARD.includes(e));
+
 export default function Import() {
+  const [pass, setPass] = useState([]);
   const q = useApi('import'); const { refresh } = useAuth(); const nav = useNavigate(); const toast = useToast(); const { run, busy } = useAction();
   const [cid, setCid] = useState(''); const [file, setFile] = useState(null); const [up, setUp] = useState(false);
   const [vid, setVid] = useState(''); const [po, setPo] = useState(''); const [scope, setScope] = useState('');
   const doUpload = async (e) => {
     e.preventDefault(); if (!cid || !file) { toast('Select a client and an Excel file.', 'err'); return; }
     const fd = new FormData(); fd.append('client_id', cid); fd.append('file', file); fd.append('vendor_id', vid); fd.append('po_no', po); fd.append('scope', scope); setUp(true);
-    try { const r = await upload('import/upload', fd); q.setData((d) => ({ ...d, import: r.import })); } catch (ex) { toast(ex.message, 'err'); }
+    try { const r = await upload('import/upload', fd); q.setData((d) => ({ ...d, import: r.import })); setPass([]); } catch (ex) { toast(ex.message, 'err'); }
     setUp(false);
   };
-  const create = async (mode) => { const r = await run(() => post('import/create', { mode })); if (r) { refresh(); nav(q.data?.vendor_mode ? '/requests' : '/requests?src=Excel+import'); } };
-  const reset = async () => { await post('import/reset'); q.setData((d) => ({ ...d, import: null })); };
+  const create = async (mode) => { const r = await run(() => post('import/create', { mode, pass })); if (r) { refresh(); nav(q.data?.vendor_mode ? '/requests' : '/requests?src=Excel+import'); } };
+  const reset = async () => { setPass([]); await post('import/reset'); q.setData((d) => ({ ...d, import: null })); };
   return <Loader q={q}>{(d) => { const imp = d.import; const rows = imp?.rows || [];
-    const ok = rows.filter((r) => !r.errors.length).length; const warn = rows.filter((r) => !r.errors.length && r.warnings.length).length; const err = rows.length - ok;
+    const valid = rows.filter((r) => !r.errors.length).length; const warn = rows.filter((r) => !r.errors.length && r.warnings.length).length; const err = rows.length - valid;
+    const passable = rows.map((r, k) => (canPass(r) ? k : null)).filter((k) => k !== null); const passed = pass.filter((k) => passable.includes(k)).length; const ok = valid + passed;
+    const togglePass = (k) => setPass((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
     const issues = {}; rows.forEach((r) => [...r.errors, ...r.warnings].forEach((x) => { issues[x] = (issues[x] || 0) + 1; }));
     return <Page title={d.vendor_mode ? 'Bulk Excel QC Request' : 'Import Excel'} sub="Upload the client’s requirement sheet, see every row checked, download errors, then create QC jobs"
       actions={<a className="btn" href={apiUrl('import/template')}><Icon n="download" /> Download Excel template</a>}>
@@ -46,18 +53,21 @@ export default function Import() {
             <div className="card-h"><h2>Preview — client: {imp.client} · file: {imp.file}</h2><span>{rows.length} rows</span></div>
             <div className="tbl-wrap" style={{ maxHeight: 440 }}><table className="t"><thead><tr><th>No</th><th>Image</th><th>Vendor</th><th>PO no</th><th>SKU</th><th>Product</th><th>Scope</th><th className="num">Order</th><th className="num">Ready</th><th>Check</th></tr></thead><tbody>
               {rows.map((r, k) => <tr key={r.n}><td>{String(k + 1).padStart(2, '0')}</td><td><Thumb src={r.img} size={48} alt={r.sku} /></td><td>{r.vendor}</td><td className="mono">{r.po}</td><td className="mono strong">{r.sku}{r.weight && <><br /><small>{r.weight}</small></>}</td><td>{r.product}{r.metal && <><br /><small>{r.metal}{r.plating ? ' · ' + r.plating : ''}</small></>}</td><td>{r.scope.label}</td><td className="num">{num(r.order)}</td><td className="num">{num(r.ready)}</td>
-                <td>{r.errors.length ? <span className="badge b-fail">{r.errors.join(', ')}</span> : r.warnings.length ? <span className="badge b-pending">{r.warnings.join(', ')}</span> : <span className="badge b-pass">Valid</span>}</td></tr>)}
+                <td>{r.errors.length ? <div className="ipass"><span className={'badge ' + (pass.includes(k) && canPass(r) ? 'b-pending' : 'b-fail')}>{r.errors.join(', ')}</span>
+                  {canPass(r) ? <label className={'ipass-c' + (pass.includes(k) ? ' on' : '')}><input type="checkbox" checked={pass.includes(k)} onChange={() => togglePass(k)} /> {pass.includes(k) ? 'Passed — will be created' : 'Pass & continue'}</label>
+                    : <small className="muted">Fix in Excel (needed to create the job)</small>}</div> : r.warnings.length ? <span className="badge b-pending">{r.warnings.join(', ')}</span> : <span className="badge b-pass">Valid</span>}</td></tr>)}
             </tbody></table></div>
             <div className="grid g3 mt" style={{ gap: 10 }}>
-              <Kpi label="Records valid" value={ok} sub={`${warn} with warnings`} tone="ok" icon="check" />
+              <Kpi label="Records valid" value={valid} sub={`${warn} with warnings${passed ? ` · ${passed} errors passed` : ''}`} tone="ok" icon="check" />
               {Object.entries(issues).slice(0, 2).map(([k, n]) => <Kpi key={k} label={k} value={n} tone={/missing/i.test(k) && !/qty/i.test(k) ? 'warn' : 'bad'} icon="alert" />)}
             </div>
             <div className="actions mt">
               <button className="btn ghost" onClick={reset}>Start over</button>
+              {passable.length > 0 && <button className="btn" onClick={() => setPass(passed === passable.length ? [] : passable)}>{passed === passable.length ? 'Undo pass all' : `✓ Pass all errors (${passable.length})`}</button>}
               {(err || warn) ? <a className="btn" href={apiUrl('import/template', { errors: 1 })}><Icon n="download" /> Download error file</a> : null}
               <span className="right actions"><button className="btn" disabled={!ok || busy} onClick={() => create('draft')}>Save as draft</button><button className="btn pri" disabled={!ok || busy} onClick={() => create('create')}>Create QC jobs ({ok} rows)</button></span>
             </div>
-            {err > 0 && <p className="muted" style={{ fontSize: 12 }}>Rows with errors are skipped. Valid rows are grouped into one request per vendor + PO + scope.</p>}
+            {err > 0 && <p className="muted" style={{ fontSize: 12 }}>Rows with errors are skipped unless you tick <b>Pass &amp; continue</b> on that row (or <b>Pass all errors</b>) — passed rows are created as they are and noted on the job card. Missing vendor / PO / SKU / ready qty must be fixed in the sheet. Valid rows are grouped into one request per vendor + PO + scope.</p>}
           </>}
         </div>
       </div>

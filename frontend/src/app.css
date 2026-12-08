@@ -525,3 +525,8 @@ tr.rowlink{cursor:pointer}tr.rowlink:hover td{background:#f1f7f8}
 .mchat .msgs{padding:10px}
 @media (max-width:900px){.chat{grid-template-columns:1fr;height:auto}.chat .clist{max-height:240px;border-right:0;border-bottom:1px solid var(--line)}.chat .cpane{height:70vh}.tcnt{margin-left:0}}
 .wl-line{display:block;color:var(--rose-d)!important;font-weight:600}
+
+.ipass{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.ipass-c{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:3px 8px;background:#fff;white-space:nowrap}
+.ipass-c input{width:auto;margin:0}.ipass-c.on{background:#fdf0d9;border-color:#e6c27a;color:#8a5a00}
+.ipass .badge{white-space:normal;line-height:1.35}

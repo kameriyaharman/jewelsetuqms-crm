@@ -461,13 +461,18 @@ api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor'], function 
         'format' => $tech ? 'techsheet' : 'table', 'images' => $nimg];
     return ['ok' => true, 'import' => $_SESSION['import']];
 });
+const IMPORT_HARD_ERRORS = ['Select vendor', 'Unknown vendor', 'PO missing', 'SKU missing', 'Ready qty missing'];
 api('POST', 'import/create', ['super_admin', 'back_office', 'vendor'], function () {
     $isV = import_allowed(); $imp = $_SESSION['import'] ?? null;
     if (!$imp) fail('Upload a file first.');
     $status = in_('mode') === 'draft' ? 'DRAFT' : 'REQUESTED';
     // 1 design (SKU) = 1 job card (setting); the PO no. stays common so the PO-wise report merges them again
     $one = flag('import_one_job_per_design');
-    $groups = []; foreach ($imp['rows'] as $k => $r) { if ($r['errors']) continue; $groups[$one ? 'r' . $k : $r['vendor_id'] . '|' . $r['po'] . '|' . $r['scope']['label']][] = $r; }
+    // rows with errors are skipped unless the user ticked "Pass" for that row; errors that make a job impossible (no vendor / PO / SKU / qty) cannot be passed
+    $pass = array_flip(array_map('intval', (array)in_('pass', [])));
+    $groups = []; foreach ($imp['rows'] as $k => $r) {
+        if ($r['errors']) { if (!isset($pass[$k]) || array_intersect($r['errors'], IMPORT_HARD_ERRORS)) continue; $r['passed'] = $r['errors']; }
+        $groups[$one ? 'r' . $k : $r['vendor_id'] . '|' . $r['po'] . '|' . $r['scope']['label']][] = $r; }
     $made = []; $jobs = []; $byPo = [];
     foreach ($groups as $g) {
         $f = $g[0]; $sc = $f['scope'];
@@ -476,6 +481,8 @@ api('POST', 'import/create', ['super_admin', 'back_office', 'vendor'], function 
             'requested_date' => $f['date'] ?: date('Y-m-d', strtotime('+2 days')), 'scope' => $sc['scope'], 'bulk_mode' => $sc['bulk_mode'], 'insp_level' => 'II',
             'aql_critical' => 0, 'aql_major' => $sc['aql_major'], 'aql_minor' => 4.0, 'defined_qty' => $sc['defined_qty'], 'allow_excess' => 0,
             'specs' => 'Imported from ' . $imp['file'], 'status' => $status, 'created_by' => user()['id'], 'created_at' => now()];
+        $passed = []; foreach ($g as $r) if (!empty($r['passed'])) $passed[] = $r['sku'] . ': ' . implode(', ', $r['passed']);
+        if ($passed) { $job['specs'] .= "\nImport checks passed by " . user()['name'] . ' — ' . implode('; ', $passed); foreach ($g as $r) if (in_array('Ready > Order', $r['passed'] ?? [], true)) $job['allow_excess'] = 1; }
         if ($status === 'REQUESTED' && $one) $job['job_no'] = next_job_no();
         $jid = insert('qc_jobs', $job); $job['id'] = $jid;
         foreach ($g as $r) {
@@ -488,6 +495,7 @@ api('POST', 'import/create', ['super_admin', 'back_office', 'vendor'], function 
         }
         if ($imp['path']) insert('attachments', ['job_id' => $jid, 'item_id' => null, 'path' => $imp['path'], 'name' => $imp['file'], 'created_at' => now()]);
         audit('job', $jid, 'CREATE', 'source', null, 'Excel import');
+        if ($passed) audit('job', $jid, 'IMPORT_PASS', 'errors', null, mb_substr(implode('; ', $passed), 0, 250));
         $made[] = $job['job_no'] ?? $job['req_no']; $byPo[$job['po_no']][] = $jid;
     }
     // one notification per PO instead of one per design
