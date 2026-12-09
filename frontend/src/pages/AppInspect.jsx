@@ -26,7 +26,7 @@ export default function AppInspect() {
         inspected_qty: +it.inspected_qty || +it.insp_qty, accepted_qty: +it.inspected_qty ? it.accepted_qty : '', rejected_qty: +it.inspected_qty ? it.rejected_qty : '',
         checks: d.checks, tests: d.tests, meas: d.meas, defects: d.defects, photos: d.photos, result: it.inspector_result || '', remark: it.remark || '', action_required: it.action_required || '',
         factory_coop: it.factory_coop || 'GOOD', factory_line: it.factory_line || 'GOOD', factory_ready: it.factory_ready || 'GOOD', started: !!it.started_at || d.admin,
-        insp_type: it.insp_type || (+it.reinspection ? 'RE-INSPECTION' : 'REGULAR'), spec_check: it.spec_check || '', spec_remark: it.spec_remark || '', factory_rep: it.factory_rep || '' };
+        express: !!+it.express, insp_type: it.insp_type || (+it.reinspection ? 'RE-INSPECTION' : 'REGULAR'), spec_check: it.spec_check || '', spec_remark: it.spec_remark || '', factory_rep: it.factory_rep || '' };
       if (d.editable && !d.admin) { try { const dr = JSON.parse(localStorage.getItem(DK) || 'null'); if (dr) s = { ...s, ...dr, photos: s.photos }; } catch { /* ignore */ } }
       setS(s);
       const ret = it.status === 'RETURNED' ? String(it.return_sections || '').split(',').map((x) => x.trim()).filter(Boolean) : [];
@@ -64,6 +64,15 @@ export default function AppInspect() {
     if (s === 2 && !qtyOk) { toast('Fix quantity mismatch first', 'err'); return false; }
     try { const r = D.admin ? await post('app/inspect', { action: 'save', item_id: it.id, step: s, data }) : await inspectSend({ action: 'save', item_id: it.id, step: s, data });
       setSaved(r.queued ? 'Saved on phone (offline)' : 'Saved ' + (r.saved_at || '')); return true; }
+    catch (e) { toast(e.message, 'err'); return false; }
+  };
+  const XP = S.express;
+  const setExpress = async (on) => {
+    if (on && !qtyOk) { toast('Fill accepted + reject qty first', 'err'); return false; }
+    if (!(await saveStep(2))) return false;
+    try { await post('app/inspect', { action: 'express', item_id: it.id, on, checks: S.checks, tests: S.tests });
+      setS((x) => ({ ...x, express: on, ...(on ? { checks: x.checks.map((c) => (c.result ? c : { ...c, result: 'NA', remark: 'Express QC — skipped' })), tests: x.tests.map((c) => (c.result ? c : { ...c, result: 'NA', remark: 'Express QC — skipped' })) } : {}) }));
+      if (on) { toast('⚡ Express QC — steps 3–6 skipped'); go(7); } return true; }
     catch (e) { toast(e.message, 'err'); return false; }
   };
   const go = (n) => { if (n >= 1 && n <= 9) { setStep(n); window.scrollTo(0, 0); } };
@@ -125,6 +134,9 @@ export default function AppInspect() {
     { s: 7, t: 'Photos', st: D.need_photo && totDef > 0 && !defPhotos ? 'miss' : !S.photos.some((p) => p.kind === 'product') ? 'warn' : 'ok', d: `${S.photos.length} photo(s) · ${defPhotos} defect · ${S.photos.filter((p) => p.kind === 'xrf').length} XRF · ${S.photos.filter((p) => p.kind === 'product').length} product`, w: D.need_photo && totDef > 0 && !defPhotos ? 'At least 1 defect photo required' : !S.photos.some((p) => p.kind === 'product') ? 'No actual product photo' : '' },
     { s: 8, t: 'Final result', st: (S.result || sys[0]) ? 'ok' : 'miss', d: `${S.result || sys[0]} · client spec ${S.spec_check || 'not marked'} · factory ${[S.factory_coop, S.factory_line, S.factory_ready].join('/')}`, w: !S.remark ? 'Inspector remark is empty' : !S.spec_check ? 'Client technical spec not marked' : '' },
   ];
+  if (XP) REV.forEach((r) => { if (r.s >= 3 && r.s <= 6) { r.st = 'skip'; r.d = 'Express QC — skipped'; r.w = ''; }
+    if (r.s === 7 && D.need_photo && rej > 0 && !defPhotos) { r.st = 'miss'; r.w = 'At least 1 defect photo required (reject qty > 0)'; }
+    if (r.s === 8) { r.st = 'ok'; r.d = `${S.result || sys[0]} (auto from quantity)`; r.w = ''; } });
   const blocking = REV.filter((r) => r.st === 'miss').length;
 
   if (D.need_checkin) return <MPage title={it.sku} back={'/app/job/' + job.id}>
@@ -161,8 +173,8 @@ export default function AppInspect() {
     </details>
 
     {ed && !S.started ? <button className="bigbtn" onClick={start}>START QC</button> : <>
-      <div className="stepper">{D.steps.map((l, i) => <a key={l} href="#" title={l} className={(i + 1 === step ? 'cur' : i + 1 < step || i + 1 <= +it.step ? 'done' : '') + (ret.includes(l) ? ' ret' : '')} onClick={(e) => { e.preventDefault(); saveStep(step); go(i + 1); }}>{i + 1}</a>)}</div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }} className="muted"><span>{step === 9 ? 'Review before submit' : `Step ${step} of 8 · ${D.steps[step - 1]}`}</span><span>{saved}</span></div>
+      <div className="stepper">{D.steps.map((l, i) => <a key={l} href="#" title={l} className={(i + 1 === step ? 'cur' : i + 1 < step || i + 1 <= +it.step ? 'done' : '') + (ret.includes(l) ? ' ret' : '') + (XP && i >= 2 && i <= 5 ? ' skip' : '')} onClick={(e) => { e.preventDefault(); saveStep(step); go(i + 1); }}>{i + 1}</a>)}</div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }} className="muted"><span>{step === 9 ? 'Review before submit' : `Step ${step} of 8 · ${D.steps[step - 1]}`}{XP ? ' · ⚡ Express' : ''}</span><span>{saved}</span></div>
 
       <div className="mcard mt">
         {step === 1 && <><b>General information</b>
@@ -183,8 +195,11 @@ export default function AppInspect() {
           <div className="f"><label>Accepted quantity</label><input type="number" inputMode="numeric" disabled={!ed} value={S.accepted_qty} onChange={(e) => { const v = e.target.value; setS((x) => ({ ...x, accepted_qty: v, rejected_qty: v === '' ? x.rejected_qty : Math.max(0, insp - (+v || 0)) })); }} /></div>
           <div className="f"><label>Reject / repair quantity</label><input type="number" inputMode="numeric" disabled={!ed} value={S.rejected_qty} onChange={(e) => set('rejected_qty', e.target.value)} /></div>
           <div className="mgrid2 f"><div><small>Accepted %</small><b>{insp ? ((acc * 100) / insp).toFixed(2) + '%' : '—'}</b></div><div><small>Rej / repair %</small><b>{insp ? ((rej * 100) / insp).toFixed(2) + '%' : '—'}</b></div></div>
-          {qtyTouched && (qtyOk ? <div className="qtyok">{acc} + {rej} = {insp} ✓ matches inspected qty</div> : <div className="qtybad">Quantity mismatch — Accepted + Rejected ({acc + rej}) ≠ Inspected ({insp}). Please check before proceeding.</div>)}</>}
+          {qtyTouched && (qtyOk ? <div className="qtyok">{acc} + {rej} = {insp} ✓ matches inspected qty</div> : <div className="qtybad">Quantity mismatch — Accepted + Rejected ({acc + rej}) ≠ Inspected ({insp}). Please check before proceeding.</div>)}
+          {D.express_allowed && ed && <label className={'xq-tog mt' + (XP ? ' on' : '')}><input type="checkbox" checked={XP} onChange={(e) => setExpress(e.target.checked)} />
+            <span><b>⚡ Express QC — skip steps 3–6 → Photos</b><small>{XP ? 'On — Quality checks, Measurements, Tests and Defects are marked “Express — skipped”.' : 'This client allows fast-track QC. Tick to jump straight to Photos & submit.'}</small></span></label>}</>}
 
+        {XP && step >= 3 && step <= 6 && <div className="note" style={{ marginBottom: 10 }}>⚡ <b>Express QC</b> — this step is skipped for this client. You may still fill it, or <a href="#" onClick={(e) => { e.preventDefault(); go(7); }}>go to Photos ›</a></div>}
         {step === 3 && <><b>Critical quality checkpoints</b>{S.checks.map((c, i) => { const pre = D.remarks[c.name] || {};
           return <div key={i} className="chkrow"><b style={{ fontSize: 13.5 }}>{i + 1}. {c.name}</b>
             <PFN disabled={!ed} value={c.result} onChange={(v) => setS((x) => ({ ...x, checks: x.checks.map((r, j) => (j !== i ? r : { ...r, result: v, remark: !r.remark || Object.values(pre).includes(r.remark) ? pre[v] || '' : r.remark })) }))} />
@@ -223,7 +238,9 @@ export default function AppInspect() {
             <label className="bigbtn alt" style={{ margin: 0 }}>Upload<input type="file" accept="image/*" multiple hidden onChange={(e) => { addPhotos(Array.from(e.target.files)); e.target.value = ''; }} /></label></div></>}
           <div className="thumbs">{S.photos.map((p, i) => <figure key={i} className={p.pending ? 'pend' : ''}><img src={p.url} alt="" /><figcaption>{p.kind}{p.remark ? ' · ' + p.remark : ''}</figcaption>
             {ed && p.id ? <button type="button" onClick={() => delPhoto(p)} style={{ position: 'absolute', top: 3, right: 3, border: 0, borderRadius: '50%', background: '#0008', color: '#fff', width: 22, height: 22 }}>✕</button> : null}</figure>)}</div>
-          <p className="muted" style={{ fontSize: 12 }}>{D.need_photo && totDef > 0 ? (defPhotos ? `✓ ${defPhotos} defect photo(s)` : <b style={{ color: 'var(--ruby)' }}>At least 1 defect photo is required (defect qty &gt; 0)</b>) : `${S.photos.length} photo(s)`} · add XRF report, weight scale and packaging photos for the report.</p></>}
+          <p className="muted" style={{ fontSize: 12 }}>{D.need_photo && totDef > 0 ? (defPhotos ? `✓ ${defPhotos} defect photo(s)` : <b style={{ color: 'var(--ruby)' }}>At least 1 defect photo is required (defect qty &gt; 0)</b>) : `${S.photos.length} photo(s)`} · add XRF report, weight scale and packaging photos for the report.</p>
+          {XP && <><div className="note" style={{ margin: '8px 0' }}>Result: <b>{sys[0]}</b> ({sys[1]}){rej > 0 ? ' — add at least one defect photo.' : ' — no defects, you can submit without defect photos.'}</div>
+            <div className="f"><label>Inspector remark</label><textarea disabled={!ed} value={S.remark} onChange={(e) => set('remark', e.target.value)} placeholder="Short remark for the report (optional)" /></div></>}</>}
 
         {step === 8 && <><b>Final result</b>
           <div className="mstats"><div><b>{insp}</b><small>Inspected</small></div><div><b>{acc}</b><small>Accepted</small></div><div><b style={{ color: 'var(--ruby)' }}>{rej}</b><small>Rej / repair</small></div></div>
@@ -242,19 +259,21 @@ export default function AppInspect() {
 
         {step === 9 && <><b>Review before submit</b><p className="muted" style={{ fontSize: 12, margin: '2px 0 8px' }}>Check every point. Tap a section to correct it. Red must be fixed; amber is a warning.</p>
           {REV.map((r) => <a key={r.s} href="#" className={'revrow ' + r.st} onClick={(e) => { e.preventDefault(); go(r.s); }}>
-            <span className="revdot">{r.st === 'ok' ? '✓' : r.st === 'warn' ? '!' : '✕'}</span>
+            <span className="revdot">{r.st === 'ok' ? '✓' : r.st === 'warn' ? '!' : r.st === 'skip' ? '⚡' : '✕'}</span>
             <span style={{ flex: 1, minWidth: 0 }}><b>{r.s}. {r.t}</b><small>{r.d}</small>{r.w && <em>{r.w}</em>}</span><span className="muted">Edit ›</span></a>)}
           <div className={'mt ' + (blocking ? 'qtybad' : 'qtyok')}>{blocking ? `${blocking} section(s) incomplete — fix before submitting.` : 'All required points are filled ✓'}</div></>}
       </div>
 
       {step < 8 ? <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
         <button className="bigbtn alt" disabled={step === 1} onClick={() => go(step - 1)}>‹ BACK</button>
-        <button className="bigbtn" onClick={async () => { if (await saveStep(step)) go(step + 1); }}>{ed ? 'SAVE & NEXT' : 'NEXT ›'}</button></div>
+        {XP && step === 7 && ed ? <button className="bigbtn gold" onClick={async () => { if (await saveStep(8)) go(9); }}>REVIEW &amp; SUBMIT ›</button>
+          : XP && step === 2 && ed ? <button className="bigbtn" onClick={async () => { if (await saveStep(2)) go(7); }}>SAVE &amp; GO TO PHOTOS ›</button>
+          : <button className="bigbtn" onClick={async () => { if (await saveStep(step)) go(step + 1); }}>{ed ? 'SAVE & NEXT' : 'NEXT ›'}</button>}</div>
         : step === 8 ? ed && <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
           <button className="bigbtn alt" onClick={async () => { if (await saveStep(8)) toast('Saved'); }}>Save</button>
           <button className="bigbtn" onClick={async () => { if (await saveStep(8)) go(9); }}>REVIEW BEFORE SUBMIT ›</button></div>
         : ed && <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 8 }}>
-          <button className="bigbtn alt" onClick={() => go(8)}>‹ BACK</button>
+          <button className="bigbtn alt" onClick={() => go(XP ? 7 : 8)}>‹ BACK</button>
           {D.approved ? <button className="bigbtn gold" onClick={() => setRegen({ reason: '', email: false, final: it.final_result })}>REGENERATE PDF</button>
             : <button className="bigbtn gold" disabled={busy || blocking > 0} onClick={submit}>{D.after_submit ? 'RESUBMIT FOR REVIEW' : 'CONFIRM & SUBMIT'}</button>}</div>}
       {D.admin && D.approved && step < 9 && <button className="bigbtn gold" onClick={async () => { await saveStep(step); setRegen({ reason: '', email: false, final: it.final_result }); }}>SAVE &amp; REGENERATE PDF</button>}

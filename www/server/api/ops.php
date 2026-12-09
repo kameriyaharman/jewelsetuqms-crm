@@ -57,10 +57,34 @@ api('GET', 'schedule', [...R_INT, 'vendor', 'client'], function () {
 
 /* ----- review ----- */
 api('GET', 'review', ['super_admin', 'qc_manager'], function () {
-    return ['rows' => all("SELECT " . img_item_sql() . " img, i.id, i.sku, i.status, i.system_result, i.inspected_qty, i.rejected_qty, i.submitted_at, i.return_count, j.job_no, j.po_no, j.id jid, c.code client_code, v.name vendor_name, u.emp_code insp_code,
+    return ['rows' => all("SELECT " . img_item_sql() . " img, i.id, i.sku, i.status, i.system_result, i.inspected_qty, i.rejected_qty, i.submitted_at, i.return_count, i.inspector_result, i.express, j.job_no, j.po_no, j.id jid, c.code client_code, v.name vendor_name, u.emp_code insp_code,
         (SELECT COUNT(*) FROM item_photos p WHERE p.item_id=i.id) nph FROM qc_items i JOIN qc_jobs j ON j.id=i.job_id JOIN clients c ON c.id=j.client_id JOIN vendors v ON v.id=j.vendor_id
         LEFT JOIN users u ON u.id=j.inspector_id WHERE i.status IN ('SUBMITTED','UNDER_REVIEW','RETURNED') ORDER BY CASE i.status WHEN 'RETURNED' THEN 1 ELSE 0 END, i.submitted_at"),
         'concessions' => all("SELECT i.id, i.report_no, i.sku, i.concession_due, c.code client_code, v.name vendor_name FROM qc_items i JOIN qc_jobs j ON j.id=i.job_id JOIN clients c ON c.id=j.client_id JOIN vendors v ON v.id=j.vendor_id WHERE i.concession_status='PENDING'")];
+});
+/** Bulk approve: each selected inspection is approved with its system result (PASS / FAIL). Rows that need a human decision are skipped with the reason. */
+api('POST', 'review/bulk', ['super_admin', 'qc_manager'], function () {
+    require_once ROOT . '/app/workflow.php';
+    @set_time_limit(300);
+    $ids = array_slice(array_values(array_unique(array_map('intval', (array)in_('ids', [])))), 0, 10);
+    if (!$ids) fail('Select at least one inspection.');
+    $note = trim((string)in_('note')); $done = []; $skip = [];
+    foreach ($ids as $id) {
+        $it = one('SELECT * FROM qc_items WHERE id=?', [$id]); if (!$it) continue;
+        $why = !in_array($it['status'], ['SUBMITTED', 'UNDER_REVIEW'], true) ? 'not waiting for review'
+            : (!in_array($it['system_result'], ['PASS', 'FAIL'], true) ? 'system result is ' . ($it['system_result'] ?: 'PENDING') . ' — open and decide'
+            : ($it['inspector_result'] && $it['inspector_result'] !== $it['system_result'] ? "inspector marked {$it['inspector_result']}, system says {$it['system_result']} — open and decide" : ''));
+        if ($why) { $skip[] = ['id' => $id, 'sku' => $it['sku'], 'why' => $why]; continue; }
+        try {
+            $job = job_load((int)$it['job_id']);
+            if ($it['status'] === 'SUBMITTED') { q("UPDATE qc_items SET status='UNDER_REVIEW' WHERE id=?", [$id]); audit('item', $id, 'UNDER_REVIEW'); }
+            $r = approve_item($id, $it['system_result'], $note ?: 'Bulk approved', []);
+            audit('item', $id, 'BULK_APPROVE', 'final_result', null, $it['system_result']);
+            if ($it['system_result'] === 'FAIL') { try { task_auto_capa($job, one('SELECT * FROM qc_items WHERE id=?', [$id])); } catch (Throwable $e) {} }
+            $done[] = ['id' => $id, 'sku' => $it['sku'], 'result' => $it['system_result'], 'report_no' => $r['report_no'] ?? null];
+        } catch (Throwable $e) { $skip[] = ['id' => $id, 'sku' => $it['sku'], 'why' => 'error: ' . $e->getMessage()]; }
+    }
+    return ['ok' => true, 'done' => $done, 'skipped' => $skip];
 });
 function review_payload(int $id): array {
     $it = one('SELECT * FROM qc_items WHERE id=?', [$id]); if (!$it) fail('Not found', 404); $it['img'] = item_img($id);
@@ -72,6 +96,7 @@ function review_payload(int $id): array {
     $comp = ['General info' => (bool)$it['insp_date'], 'Quantity' => $it['inspected_qty'] > 0 && $it['accepted_qty'] + $it['rejected_qty'] == $it['inspected_qty'],
         'Quality checks' => $checks && !array_filter($checks, fn($c) => ($c['result'] ?? '') === ''), 'Measurements' => (bool)array_filter($meas, fn($m) => ($m['actual'] ?? '') !== ''),
         'On-site tests' => (bool)$tests, 'Defects' => $it['rejected_qty'] == 0 || $dq >= $it['rejected_qty'], 'Photos' => !$dq || (bool)array_filter($photos, fn($p) => $p['kind'] === 'defect'), 'Final result' => (bool)$it['inspector_result']];
+    if ((int)($it['express'] ?? 0)) foreach (['Quality checks', 'Measurements', 'On-site tests', 'Defects'] as $k) $comp[$k] = true;
     return ['item' => $it, 'job' => $job, 'defects' => $def, 'photos' => $photos, 'checks' => $checks, 'meas' => $meas, 'tests' => $tests, 'sev' => $sev, 'complete' => $comp,
         'steps' => array_values(STEPS), 'can_review' => in_array($it['status'], ['UNDER_REVIEW', 'SUBMITTED'], true), 'can_revise' => is_role('super_admin') && (bool)$it['locked'],
         'approver' => $it['approved_by'] ? val('SELECT name FROM users WHERE id=?', [$it['approved_by']]) : null];

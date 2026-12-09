@@ -122,7 +122,7 @@ api('GET', 'app/inspect', ['inspector', 'super_admin'], function () {
     return ['item' => $it, 'line' => $line, 'need_checkin' => $needCk, 'job' => $job, 'editable' => $editable, 'checks' => $checks, 'tests' => $tests, 'meas' => $meas, 'remarks' => $remarks,
         'defects' => all('SELECT category, type, severity, qty, remark FROM item_defects WHERE item_id=?', [$it['id']]),
         'photos' => array_map(fn($p) => ['id' => (int)$p['id'], 'kind' => $p['kind'], 'remark' => $p['remark'], 'url' => url('file', ['p' => $p['path']])], all("SELECT * FROM item_photos WHERE kind<>'ref' AND item_id=? ORDER BY id", [$it['id']])),
-        'dm' => $dm, 'plan' => jdec($it['plan_json']), 'steps' => array_values(STEPS), 'threshold' => client_threshold((int)$job['client_id']),
+        'dm' => $dm, 'plan' => jdec($it['plan_json']), 'steps' => array_values(STEPS), 'threshold' => client_threshold((int)$job['client_id']), 'express_allowed' => (bool)(int)val('SELECT express_qc FROM clients WHERE id=?', [$job['client_id']]),
         'aql' => $job['scope'] === 'BULK' && $job['bulk_mode'] === 'AQL', 'locked_qty' => flag('lock_inspected_quantity') && $job['scope'] !== 'SAMPLE' && !$admin,
         'need_photo' => flag('require_defect_photo'), 'gps' => flag('gps_on_inspection_start'),
         'attachments' => array_map(fn($a) => $a + ['url' => url('file', ['p' => $a['path']])], all('SELECT * FROM attachments WHERE job_id=? AND (item_id IS NULL OR item_id=?)', [$job['id'], $it['id']])),
@@ -151,6 +151,22 @@ $editable = item_editable($it, $job);
 $after = in_array($it['status'], ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED'], true);
 
 switch ($act) {
+case 'express':   // Express / fast-track QC: quantity → straight to photos; steps 3–6 marked skipped
+    if (!$editable) json_out(['error' => 'Read-only'], 409);
+    $on = !empty($in['on']);
+    if ($on && !(int)val('SELECT express_qc FROM clients WHERE id=?', [$job['client_id']])) json_out(['error' => 'Express QC is not switched on for this client.'], 403);
+    $up = ['express' => $on ? 1 : 0, 'updated_at' => now()];
+    if ($on) {
+        $mark = fn($rows) => json_encode(array_values(array_map(fn($c) => ($c['result'] ?? '') === '' ? ['result' => 'NA', 'remark' => 'Express QC — skipped'] + $c : $c, $rows)));
+        $clean = fn($rows, $q) => array_values(array_map(fn($c) => ['name' => (string)($c['name'] ?? '')] + ($q ? ['qty' => (string)($c['qty'] ?? '')] : []) + ['result' => in_array($c['result'] ?? '', ['PASS', 'FAIL', 'NA'], true) ? $c['result'] : '', 'remark' => (string)($c['remark'] ?? '')], array_filter((array)$rows, 'is_array')));
+        $up['checks_json'] = $mark($clean($in['checks'] ?? [], false) ?: jdec($it['checks_json']));
+        $up['tests_json'] = $mark($clean($in['tests'] ?? [], true) ?: jdec($it['tests_json']));
+        $up['step'] = 7;
+    }
+    update('qc_items', $up, 'id=?', [$it['id']]);
+    audit('item', (int)$it['id'], $on ? 'EXPRESS_ON' : 'EXPRESS_OFF', 'steps', null, $on ? 'Steps 3–6 skipped (Express QC)' : 'Full 8-step flow');
+    json_out(['ok' => true]);
+
 case 'start':
     if (!$editable) json_out(['error' => 'Read-only'], 409);
     if (!$admin && flag('geo_checkin_required') && !$it['started_at'] && (!($ck = open_checkin((int)$me['id'])) || (int)$ck['vendor_id'] !== (int)$job['vendor_id']))
@@ -283,12 +299,16 @@ case 'submit':
     $miss = [];
     if ((int)$f['inspected_qty'] <= 0) $miss[] = 'Quantity';
     if ((int)$f['accepted_qty'] + (int)$f['rejected_qty'] !== (int)$f['inspected_qty']) $miss[] = 'Quantity balance (Accepted + Rejected ≠ Inspected)';
-    foreach (jdec($f['checks_json']) as $c) if (($c['result'] ?? '') === '') { $miss[] = 'Quality checks'; break; }
-    if (!jdec($f['checks_json'])) $miss[] = 'Quality checks';
-    if (!jdec($f['tests_json'])) $miss[] = 'On-site tests';
+    $xp = (int)($f['express'] ?? 0) === 1;
+    if (!$xp) {
+        foreach (jdec($f['checks_json']) as $c) if (($c['result'] ?? '') === '') { $miss[] = 'Quality checks'; break; }
+        if (!jdec($f['checks_json'])) $miss[] = 'Quality checks';
+        if (!jdec($f['tests_json'])) $miss[] = 'On-site tests';
+    }
     $dq = array_sum(array_column($def, 'qty'));
-    if ((int)$f['rejected_qty'] > 0 && !$def) $miss[] = 'Defect details (rejected qty > 0)';
-    if (flag('require_defect_photo') && $dq > 0 && !val("SELECT COUNT(*) FROM item_photos WHERE item_id=? AND kind='defect'", [$it['id']])) $miss[] = 'At least 1 defect photo';
+    if (!$xp && (int)$f['rejected_qty'] > 0 && !$def) $miss[] = 'Defect details (rejected qty > 0)';
+    if (flag('require_defect_photo') && ($xp ? (int)$f['rejected_qty'] : $dq) > 0 && !val("SELECT COUNT(*) FROM item_photos WHERE item_id=? AND kind='defect'", [$it['id']])) $miss[] = 'At least 1 defect photo';
+    if ($xp && !$f['inspector_result']) { q('UPDATE qc_items SET inspector_result=system_result WHERE id=?', [$it['id']]); $f['inspector_result'] = $f['system_result'] ?: 'PASS'; }
     if (!$f['inspector_result']) $miss[] = 'Final result';
     if ($miss) json_out(['error' => 'Cannot submit — complete: ' . implode(', ', array_unique($miss))], 422);
     $wasReturned = in_array($f['status'], ['RETURNED', 'SUBMITTED', 'UNDER_REVIEW'], true);

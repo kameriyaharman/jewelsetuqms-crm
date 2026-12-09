@@ -69,7 +69,7 @@ api('POST', 'clients/save', ['super_admin', 'back_office'], function () {
     $id = (int)in_('id');
     $d = ['code' => strtoupper(trim((string)in_('code'))), 'name' => trim((string)in_('name')), 'contact' => in_('contact'), 'email' => in_('email'), 'phone' => in_('phone'),
         'ho_email' => in_('ho_email'), 'address' => in_('address'), 'report_format' => in_('report_format'), 'aql_default' => in_('aql_default') ?: '2.5',
-        'fail_threshold' => (float)(in_('fail_threshold') ?: 80), 'status' => in_('status', 'ACTIVE')];
+        'fail_threshold' => (float)(in_('fail_threshold') ?: 80), 'express_qc' => in_('express_qc') ? 1 : 0, 'status' => in_('status', 'ACTIVE')];
     if (!$d['code'] || !$d['name']) fail('Code and name are required.');
     if (one('SELECT id FROM clients WHERE code=? AND id<>?', [$d['code'], $id])) fail('Client code already exists.');
     if ($id) update('clients', $d, 'id=?', [$id]); else { $d['created_at'] = now(); $id = insert('clients', $d); }

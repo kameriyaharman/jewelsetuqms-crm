@@ -5,7 +5,7 @@ import { Page } from '../app/Layout';
 import { post } from '../app/api';
 import { Badge, Empty, Icon, Loader, Multi, useAction, useApi, useForm, Paged } from '../app/ui';
 
-const blank = { id: 0, code: '', name: '', contact: '', email: '', phone: '', ho_email: '', address: '', report_format: 'Standard', aql_default: '2.5', fail_threshold: 80, status: 'ACTIVE', vendor_ids: [], create_login: false, login_pw: '' };
+const blank = { id: 0, code: '', name: '', contact: '', email: '', phone: '', ho_email: '', address: '', report_format: 'Standard', aql_default: '2.5', fail_threshold: 80, express_qc: 0, status: 'ACTIVE', vendor_ids: [], create_login: false, login_pw: '' };
 
 export default function Clients() {
   const [sp, setSp] = useSearchParams(); const id = sp.get('id'); const isNew = sp.has('new'); const qs = sp.get('q') || '';
@@ -28,7 +28,7 @@ export default function Clients() {
         </div>
         {sel && !isNew && <div className="card"><div className="card-h"><h2>Client profile — {sel.code}</h2><Link to={'/requests?client=' + sel.id}>Open QC requests</Link></div>
           <div className="kv"><div><small>Head office email (auto-CC)</small><b>{sel.ho_email}</b></div><div><small>Report format</small><b>{sel.report_format}</b></div>
-            <div><small>Pass / fail rule</small><b>Fail if ≥{Number(sel.fail_threshold)}% Rej/Repair · AQL {sel.aql_default}</b></div><div><small>Vendors</small><b>{sel.vendor_names.join(', ') || '—'}</b></div>
+            <div><small>Pass / fail rule</small><b>Fail if ≥{Number(sel.fail_threshold)}% Rej/Repair · AQL {sel.aql_default}{+sel.express_qc ? ' · ⚡ Express QC' : ''}</b></div><div><small>Vendors</small><b>{sel.vendor_names.join(', ') || '—'}</b></div>
             <div><small>QC this month</small><b>{sel.month.n}</b></div><div><small>Rejection % (all time)</small><b>{sel.all.rate.toFixed(1)}%</b></div></div></div>}
         {sel && !isNew && <ManualsPanel key={sel.id} client={sel.id} title={`QC Manuals & SOPs — ${sel.code}`} />}
       </div>
@@ -43,6 +43,8 @@ export default function Clients() {
           <div className="fr f"><div><label>Report format</label><input type="text" {...b('report_format')} /></div><div><label>Default AQL</label><input type="text" {...b('aql_default')} /></div></div>
           <div className="fr f"><div><label>FAIL if Rej/Repair % ≥</label><input type="number" min="1" max="100" {...b('fail_threshold')} /></div>
             <div><label>Status</label><select {...b('status')}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></div></div>
+          <label className={'xq-tog' + (+f.express_qc ? ' on' : '')}><input type="checkbox" checked={!!+f.express_qc} onChange={(e) => F.set('express_qc', e.target.checked ? 1 : 0)} />
+            <span><b>⚡ Express / Fast-Track QC mode</b><small>For low-cost or fast-turnaround clients: the inspector fills Quantity (step 2) and jumps straight to Photos (step 7). Steps 3–6 are marked “Express — skipped”. Other clients keep the full 8-step flow.</small></span></label>
           <div className="f"><label>Mapped vendors</label><Multi value={f.vendor_ids} onChange={(v) => F.set('vendor_ids', v)} options={d.vendors.map((v) => [v.id, v.name])} /><small>Ctrl/Cmd-click to select several</small></div>
           <label className="chk f"><input type="checkbox" checked={!!f.create_login} onChange={(e) => F.set('create_login', e.target.checked)} /> Create client portal login (uses email above)</label>
           {f.create_login && <div className="f"><label>Initial password (blank = auto)</label><input type="text" {...b('login_pw')} /></div>}

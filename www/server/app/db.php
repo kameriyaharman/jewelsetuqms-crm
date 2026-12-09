@@ -93,7 +93,8 @@ function db_install(): void {
 function db_migrate(): void {
     $ver = (int)setting('schema_version', '1');
     if ($ver === 13) { db_migrate_v14(); return; }
-    if ($ver >= 14) return;
+    if ($ver === 14) { db_migrate_v15(); return; }
+    if ($ver >= 15) return;
     if ($ver === 11) { db_migrate_v12(); return; }
     if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
@@ -256,6 +257,12 @@ function db_migrate_v14(): void {
         insert('chat_channels', ['name' => 'Field Team', 'kind' => 'channel', 'audience' => 'field', 'created_at' => now(), 'last_at' => now()]);
     }
     set_setting('schema_version', '14');
+    db_migrate_v15();
+}
+/** v15 — Express / fast-track QC (per client switch, per item flag). */
+function db_migrate_v15(): void {
+    foreach (['clients' => 'express_qc', 'qc_items' => 'express'] as $t => $c) { try { db()->exec("ALTER TABLE $t ADD COLUMN $c INT DEFAULT 0"); } catch (Throwable $e) {} }
+    set_setting('schema_version', '15');
 }
 function site_tables(): void {
     $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
