@@ -39,12 +39,12 @@ function mis_scope_key(array $r): string {
 /** Inspected lots in range matching the filters. */
 function mis_rows(array $F, ?string $from = null, ?string $to = null): array {
     $D = "COALESCE(i.insp_date, SUBSTR(i.submitted_at,1,10), SUBSTR(i.approved_at,1,10))";
-    $sql = "SELECT i.*, $D d, j.job_no, j.po_no, j.client_id, j.vendor_id, j.inspector_id, j.scope, j.bulk_mode, j.aql_major, j.defined_qty, j.insp_level,
+    $sql = "SELECT i.*, $D d, j.job_no, j.po_no, j.client_id, j.vendor_id, COALESCE(i.inspected_by, j.inspector_id) inspector_id, j.scope, j.bulk_mode, j.aql_major, j.defined_qty, j.insp_level,
         c.code client_code, c.name client_name, v.name vendor_name, u.emp_code insp_code, u.name insp_name
-        FROM qc_items i JOIN qc_jobs j ON j.id=i.job_id JOIN clients c ON c.id=j.client_id JOIN vendors v ON v.id=j.vendor_id LEFT JOIN users u ON u.id=j.inspector_id
+        FROM qc_items i JOIN qc_jobs j ON j.id=i.job_id JOIN clients c ON c.id=j.client_id JOIN vendors v ON v.id=j.vendor_id LEFT JOIN users u ON u.id=COALESCE(i.inspected_by, j.inspector_id)
         WHERE i.status IN ('SUBMITTED','UNDER_REVIEW','RETURNED','APPROVED') AND j.status<>'CANCELLED' AND $D BETWEEN ? AND ?";
     $p = [$from ?? $F['from'], $to ?? $F['to']];
-    foreach (['client' => 'j.client_id', 'vendor' => 'j.vendor_id', 'insp' => 'j.inspector_id'] as $k => $col) if ($F[$k]) { $sql .= " AND $col=?"; $p[] = $F[$k]; }
+    foreach (['client' => 'j.client_id', 'vendor' => 'j.vendor_id', 'insp' => 'COALESCE(i.inspected_by, j.inspector_id)'] as $k => $col) if ($F[$k]) { $sql .= " AND $col=?"; $p[] = $F[$k]; }
     if ($F['q'] !== '') { $sql .= ' AND (i.sku LIKE ? OR j.po_no LIKE ? OR j.job_no LIKE ? OR i.report_no LIKE ?)'; array_push($p, "%{$F['q']}%", "%{$F['q']}%", "%{$F['q']}%", "%{$F['q']}%"); }
     $rows = all($sql . ' ORDER BY d, j.id, i.id', $p);
     foreach ($rows as &$r) { $r['sk'] = mis_scope_key($r); $r['scope_name'] = MIS_SCOPES[$r['sk']]; }

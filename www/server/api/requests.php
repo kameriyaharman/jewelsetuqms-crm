@@ -47,7 +47,7 @@ api('GET', 'request', [...R_INT, 'client', 'vendor'], function () {
         'finalize' => is_role('super_admin', 'qc_manager') && $job['status'] === 'APPROVED', 'close' => is_internal() && $job['status'] === 'EMAILED',
         'po_pdf' => in_array($job['status'], ['EMAILED', 'CLOSED', 'APPROVED'], true), 'review' => is_role('super_admin', 'qc_manager'), 'split' => true,
         'edit_design' => is_role('super_admin', 'back_office', 'qc_manager') && $openJob, 'unassign' => is_internal() && $job['inspector_id'] && unassign_block($job) === null, 'add_lot' => is_internal() && !in_array($job['status'], ['CLOSED', 'CANCELLED', 'EMAILED'], true),
-        'force_close' => is_role('super_admin', 'qc_manager') && !in_array($job['status'], ['CLOSED', 'CANCELLED', 'DRAFT', 'REQUESTED'], true)];
+        'force_close' => is_role('super_admin', 'qc_manager', 'back_office') && !in_array($job['status'], ['CLOSED', 'CANCELLED', 'DRAFT', 'REQUESTED'], true)];
     // hide unpublished results from clients/vendors
     if ($cv) foreach ($items as &$i) if ($i['status'] !== 'APPROVED') { $i['final_result'] = null; $i['system_result'] = null; }
     unset($i);
@@ -225,7 +225,7 @@ api('POST', 'job/action', R_ALL, function () {
             if ((int)in_('inspector_id') && is_role('super_admin', 'qc_manager', 'back_office')) { $ins = (int)in_('inspector_id'); q('UPDATE qc_jobs SET inspector_id=? WHERE id=?', [$ins, $id]); notify($ins, "QC lot added for you · {$job['job_no']} · PO {$job['po_no']}", 'app/job/' . $id); }
             return ['ok' => true, 'item_id' => $nid, 'message' => 'Next QC lot added — job is open for inspection again.'];
         case 'force_close':
-            if (!is_role('super_admin', 'qc_manager')) break;
+            if (!is_role('super_admin', 'qc_manager', 'back_office')) break;
             $note = trim((string)in_('note')); if ($note === '') fail('Enter a reason (e.g. client accepted short shipment).');
             if (in_array($job['status'], ['CLOSED', 'CANCELLED'], true)) fail('Job is already closed.');
             $only = (int)in_('item_id'); $items = all('SELECT * FROM qc_items WHERE job_id=?', [$id]);

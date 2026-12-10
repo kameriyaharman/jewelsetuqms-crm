@@ -94,7 +94,8 @@ function db_migrate(): void {
     $ver = (int)setting('schema_version', '1');
     if ($ver === 13) { db_migrate_v14(); return; }
     if ($ver === 14) { db_migrate_v15(); return; }
-    if ($ver >= 15) return;
+    if ($ver === 15) { db_migrate_v16(); return; }
+    if ($ver >= 16) return;
     if ($ver === 11) { db_migrate_v12(); return; }
     if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
@@ -263,6 +264,20 @@ function db_migrate_v14(): void {
 function db_migrate_v15(): void {
     foreach (['clients' => 'express_qc', 'qc_items' => 'express'] as $t => $c) { try { db()->exec("ALTER TABLE $t ADD COLUMN $c INT DEFAULT 0"); } catch (Throwable $e) {} }
     set_setting('schema_version', '15');
+    db_migrate_v16();
+}
+/** v16 — who inspected each lot (date + inspector wise lot log); re-open jobs that a short 100% count closed too early. */
+function db_migrate_v16(): void {
+    try { db()->exec('ALTER TABLE qc_items ADD COLUMN inspected_by INT NULL'); } catch (Throwable $e) {}
+    // back-fill from the audit trail (last submit of each lot), else the job's inspector
+    foreach (all("SELECT a.entity_id, a.user_id FROM audit_log a WHERE a.entity='item' AND a.action IN ('SUBMITTED','RESUBMITTED') AND a.user_id IS NOT NULL ORDER BY a.id") as $a)
+        q('UPDATE qc_items SET inspected_by=? WHERE id=?', [$a['user_id'], $a['entity_id']]);
+    q("UPDATE qc_items SET inspected_by=(SELECT inspector_id FROM qc_jobs j WHERE j.id=qc_items.job_id) WHERE inspected_by IS NULL AND status IN ('SUBMITTED','UNDER_REVIEW','APPROVED')");
+    set_setting('schema_version', '16');
+    try {
+        foreach (all("SELECT id, status FROM qc_jobs WHERE status IN ('APPROVED','EMAILED') AND created_at>=?", [date('Y-m-d', strtotime('-60 days'))]) as $j)
+            if (!job_lines_complete((int)$j['id'])) { q("UPDATE qc_jobs SET status='PARTIAL' WHERE id=?", [$j['id']]); insert('audit_log', ['entity' => 'job', 'entity_id' => $j['id'], 'action' => 'STATUS', 'field' => 'status', 'old_val' => $j['status'], 'new_val' => 'PARTIAL', 'created_at' => now()]); }
+    } catch (Throwable $e) { error_log('[qtrack] v16 reopen: ' . $e->getMessage()); }
 }
 function site_tables(): void {
     $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';

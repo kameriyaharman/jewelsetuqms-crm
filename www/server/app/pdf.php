@@ -179,6 +179,15 @@ function item_pdf(int $itemId, bool $save = false): array {
 <?php if (trim((string)($it['spec_detail'] ?? '')) !== ''): ?> <tr><td class="lab">Stone / Spec Detail</td><td class="val" colspan="3" style="font-weight:normal"><?= nl2br(h($it['spec_detail'])) ?></td></tr><?php endif; ?>
 <?php if (trim((string)($it['instructions'] ?? '')) !== ''): ?> <tr><td class="lab">Client Instructions</td><td class="val" colspan="3" style="font-weight:normal"><?= nl2br(h($it['instructions'])) ?></td></tr><?php endif; ?>
 </table></div>
+<?php if ($multiLot): ?>
+<div class="sec"><?= bar('LOT-WISE QC HISTORY — DATE & INSPECTOR WISE (THIS DESIGN)') ?>
+<table class="th zebra"><tr><th>Lot / Visit</th><th>Date</th><th>Inspector</th><th>Offered</th><th>Inspected</th><th>Accepted</th><th>Rej / Repair</th><th>Counts to Order</th><th>Report No.</th><th>Status</th></tr>
+<?php foreach ($L['log'] as $g): ?> <tr<?= (int)$g['id'] === (int)$it['id'] ? ' style="font-weight:bold"' : '' ?>><td class="c">Lot <?= $g['lot'] ?></td><td class="c"><?= $g['date'] ? fdate($g['date'], 'd-M-Y') : '—' ?></td><td class="c"><?= h(trim(($g['inspector'] ?? '') . ($g['inspector_code'] ? ' (' . $g['inspector_code'] . ')' : '')) ?: '—') ?></td>
+  <td class="c"><?= num($g['ready']) ?></td><td class="c"><?= num($g['inspected']) ?></td><td class="c ok"><?= num($g['accepted']) ?></td><td class="c <?= $g['rejected'] ? 'nok' : '' ?>"><?= num($g['rejected']) ?></td><td class="c"><?= num($g['counted']) ?></td><td class="c"><?= h($g['report_no'] ?: '—') ?></td><td class="c"><?= $g['status'] === 'APPROVED' ? h($g['final'] ?: 'APPROVED') : 'IN QC' ?></td></tr>
+<?php endforeach ?>
+ <tr class="tot"><td colspan="5" class="r">CUMULATIVE (ORDER <?= num($L['order']) ?>)<?= $L['inspectors'] ? ' · Inspectors: ' . h(implode(', ', $L['inspectors'])) : '' ?></td><td class="c" colspan="3"><?= num($L['accepted']) ?> accepted · <?= num($L['pending']) ?> pending</td><td class="c" colspan="2"><?= $L['closed'] ? 'FORCE CLOSED' : ($L['complete'] ? 'COMPLETE' : 'OPEN — PARTIAL') ?></td></tr>
+</table></div>
+<?php endif; ?>
 
 <div class="sec"><?= bar($aql ? '2. INSPECTION RESULT SUMMARY (AQL ISO 2859-1 LOGIC)' : "2. INSPECTION RESULT SUMMARY ({$thrT}% REJECTION / REPAIR THRESHOLD LOGIC)") ?>
 <table><tr><td class="lab" style="width:34%;font-size:8.4px">OVERALL LOT INSPECTION DECISION</td><td class="c big <?= rpt_status_css($res) ?>" style="width:22%"><?= h($res === 'CONDITIONAL' ? 'CONDITIONAL PASS' : $res) ?></td><td class="c" style="font-weight:bold"><?= h($decision) ?></td></tr></table>
@@ -363,10 +372,10 @@ function job_pdf(int $jobId, bool $save = false, ?array $only = null, array $met
 </table></div>
 <?php if ($hasLots): ?>
 <div class="sec"><?= bar('3A. SKU-WISE CONSOLIDATED SUMMARY — ORDER vs CUMULATIVE ACCEPTED (ALL QC LOTS)') ?>
-<table class="th zebra"><tr><th>Design No. / SKU</th><th>Order Qty</th><th>QC Lots</th><th style="width:34%">Lot-wise Log (Date · Offered → Accepted / Rej)</th><th>Cumulative Accepted</th><th>Pending</th><th>SKU Status</th></tr>
+<table class="th zebra"><tr><th>Design No. / SKU</th><th>Order Qty</th><th>QC Lots</th><th style="width:38%">Lot-wise Log (Date · Inspector · Offered → Accepted / Rej)</th><th>Cumulative Accepted</th><th>Pending</th><th>SKU Status</th></tr>
 <?php foreach ($lines as $l): $stTxt = $l['closed'] ? 'FORCE CLOSED' : ($l['complete'] ? 'COMPLETE' : 'PARTIAL QC DONE (OPEN)'); ?>
  <tr><td class="c"><b><?= h($l['sku']) ?></b></td><td class="c"><?= num($l['order']) ?></td><td class="c"><?= $l['lots'] ?></td>
-  <td><?= implode('<br>', array_map(fn($g) => 'Lot ' . $g['lot'] . ' · ' . ($g['date'] ? fdate($g['date'], 'd-M') : '—') . ' · ' . num($g['ready']) . ' → ' . num($g['counted']) . ' OK / ' . num($g['rejected']) . ' rej' . ($g['status'] !== 'APPROVED' ? ' (in QC)' : ''), $l['log'])) ?></td>
+  <td><?= implode('<br>', array_map(fn($g) => 'Lot ' . $g['lot'] . ' · ' . ($g['date'] ? fdate($g['date'], 'd-M') : '—') . ' · ' . h($g['inspector_code'] ?: ($g['inspector'] ?: '—')) . ' · ' . num($g['ready']) . ' → ' . num($g['counted']) . ' OK / ' . num($g['rejected']) . ' rej' . ($g['status'] !== 'APPROVED' ? ' (in QC)' : ''), $l['log'])) ?><?= $l['inspectors'] ? '<br><span class="na">Inspectors: ' . h(implode(', ', $l['inspectors'])) . '</span>' : '' ?></td>
   <td class="c ok"><b><?= num($l['accepted']) ?> / <?= num($l['order']) ?></b></td><td class="c <?= $l['pending'] ? 'nok' : '' ?>"><b><?= num($l['pending']) ?></b></td><td class="c <?= $l['complete'] ? 'ok' : 'nok' ?>"><?= $stTxt ?><?= $l['closed'] && $l['close_note'] ? '<br><span class="na">' . h($l['close_note']) . '</span>' : '' ?></td></tr>
 <?php endforeach ?>
 </table></div>

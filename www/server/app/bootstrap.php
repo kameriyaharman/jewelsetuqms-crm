@@ -378,6 +378,8 @@ function lot_accepted(array $job, array $it): int {
     $j = item_job($job, $it);
     if ($j['scope'] === 'SAMPLE') return (int)$it['order_qty'];
     if ((int)$it['inspected_qty'] >= (int)$it['ready_qty']) return (int)$it['accepted_qty'];
+    // 100% inspection with a short count (e.g. 500 of 1,000 presented): only the pieces actually checked & accepted count — the rest stays pending
+    if (!in_array($j['bulk_mode'] ?? '100', ['AQL', 'DEFINED'], true)) return (int)$it['accepted_qty'];
     return $it['final_result'] === 'FAIL' ? 0 : max(0, (int)$it['ready_qty'] - (int)$it['rejected_qty']); // sampled lot: passed lot counts
 }
 /** Running numbers of one SKU line (original + all QC lots): order, cumulative accepted, pending, lot log. */
@@ -386,16 +388,20 @@ function line_stats(array $job, int $root): array {
     $r = null; foreach ($lots as $l) if ((int)$l['id'] === $root) $r = $l;
     $r = $r ?: $lots[0];
     $order = (int)$r['order_qty']; $acc = 0; $rej = 0; $open = 0; $log = [];
+    $uids = array_values(array_unique(array_filter(array_map(fn($l) => (int)($l['inspected_by'] ?? 0), $lots))));
+    $names = $uids ? array_column(all('SELECT id, name, emp_code FROM users WHERE id IN (' . implode(',', $uids) . ')'), null, 'id') : [];
     foreach ($lots as $l) {
         $a = lot_accepted($job, $l); $acc += $a; if ($l['status'] === 'APPROVED') $rej += (int)$l['rejected_qty']; else $open++;
         $log[] = ['id' => (int)$l['id'], 'lot' => (int)($l['lot_seq'] ?: 1), 'date' => $l['insp_date'] ?: substr((string)$l['updated_at'], 0, 10), 'ready' => (int)$l['ready_qty'],
             'inspected' => (int)$l['inspected_qty'], 'accepted' => (int)$l['accepted_qty'], 'rejected' => (int)$l['rejected_qty'], 'counted' => $a,
-            'status' => $l['status'], 'final' => $l['final_result'], 'report_no' => $l['report_no']];
+            'status' => $l['status'], 'final' => $l['final_result'], 'report_no' => $l['report_no'],
+            'inspector' => ($u = $names[(int)($l['inspected_by'] ?? 0)] ?? null) ? $u['name'] : null, 'inspector_code' => $u['emp_code'] ?? null, 'submitted_at' => $l['submitted_at'] ?? null];
     }
     $acc = $order > 0 ? min($acc, $order) : $acc;
     $closed = (int)$r['line_closed'] === 1;
     $complete = $closed || ($order > 0 ? $acc >= $order : !$open);
-    return ['root' => (int)$r['id'], 'sku' => $r['sku'], 'order' => $order, 'accepted' => $acc, 'pending' => max(0, $order - $acc), 'rejected' => $rej,
+    $insp = array_values(array_unique(array_filter(array_column($log, 'inspector'))));
+    return ['root' => (int)$r['id'], 'sku' => $r['sku'], 'order' => $order, 'inspectors' => $insp, 'accepted' => $acc, 'pending' => max(0, $order - $acc), 'rejected' => $rej,
         'lots' => count($lots), 'open_lots' => $open, 'closed' => $closed, 'close_note' => $r['close_note'], 'complete' => $complete,
         'can_add_lot' => !$complete && !$open, 'log' => $log];
 }

@@ -24,7 +24,8 @@ api('GET', 'app/home', ['inspector'], function () {
     if ($jobs) {
         $ids = implode(',', array_map(fn($j) => (int)$j['id'], $jobs));
         $meta = []; foreach (all("SELECT id, vendor_id, client_id FROM qc_jobs WHERE id IN ($ids)") as $m) $meta[$m['id']] = $m;
-        $it = all("SELECT i.job_id, i.status, i.ready_qty, i.order_qty, i.parent_id, i.insp_date FROM qc_items i WHERE i.job_id IN ($ids)");
+        $it = all("SELECT i.id, i.job_id, i.status, i.ready_qty, i.order_qty, i.parent_id, i.insp_date FROM qc_items i WHERE i.job_id IN ($ids)");
+        $jrow = []; foreach (all("SELECT * FROM qc_jobs WHERE id IN ($ids)") as $x) $jrow[$x['id']] = $x;
         $done = ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED'];
         foreach ($jobs as $j) {
             $m = $meta[$j['id']]; $k = $m['vendor_id'] . '-' . $m['client_id'];
@@ -39,9 +40,13 @@ api('GET', 'app/home', ['inspector'], function () {
         $byJob = []; foreach ($jobs as $j) { $m = $meta[$j['id']]; $byJob[$j['id']] = $m['vendor_id'] . '-' . $m['client_id']; }
         foreach ($it as $i) {
             $g = &$groups[$byJob[$i['job_id']]];
-            if (!$i['parent_id']) $g['designs']++;
-            if (!in_array($i['status'], $done, true)) { $g['open']++; $g['pending_qty'] += (int)$i['ready_qty']; }
-            elseif ($i['insp_date'] === today()) $g['today']++;
+            if (!$i['parent_id']) {   // one SKU line = original + its later lots
+                $g['designs']++; $L = line_stats($jrow[$i['job_id']], (int)$i['id']);
+                $lineOpen = !$L['complete']; if ($lineOpen) $g['open']++;
+                $g['pending_qty'] += $L['order'] > 0 ? ($lineOpen ? $L['pending'] : 0)
+                    : array_sum(array_map(fn($x) => in_array($x['status'], $done, true) ? 0 : (int)$x['ready_qty'], array_filter($it, fn($x) => (int)$x['id'] === (int)$i['id'] || (int)$x['parent_id'] === (int)$i['id'])));
+            }
+            if (in_array($i['status'], $done, true) && $i['insp_date'] === today()) $g['today']++;
             unset($g);
         }
         foreach ($groups as &$g) { $g['onsite'] = $ck && (int)$ck['vendor_id'] === $g['vendor_id'] ? substr($ck['at'], 11, 5) : null; }
@@ -84,7 +89,7 @@ api('GET', 'app/vendor', ['inspector'], function () {
         'job' => $open[0] ?? $f, 'jobs' => array_map(fn($j) => ['id' => (int)$j['id'], 'job_no' => $j['job_no'], 'po_no' => $j['po_no'], 'status' => $j['status']], $jobs), 'rows' => $rows,
         'manuals' => array_values($mans), 'acked' => $acked, 'checkin' => $ck && (int)$ck['vendor_id'] === $vid ? $ck : null, 'checkin_other' => $ck && (int)$ck['vendor_id'] !== $vid ? $ck['vendor_name'] : null,
         'geo' => ['pin' => $vg && $vg['geo_lat'] !== null && $vg['geo_lat'] !== '', 'radius' => (int)($vg['geo_radius'] ?? 0 ?: setting('geo_radius', '250')), 'required' => flag('geo_checkin_required')],
-        'can_lot' => flag('inspector_new_job')];
+        'can_lot' => true];
 });
 api('GET', 'app/job', ['inspector'], function () {
     $job = job_load((int)in_('id')); if (!$job || !my_job($job)) fail('Job not found', 404);
@@ -93,7 +98,7 @@ api('GET', 'app/job', ['inspector'], function () {
     $ck = open_checkin((int)user()['id']); $vg = one('SELECT geo_lat, geo_lng, geo_radius FROM vendors WHERE id=?', [$job['vendor_id']]);
     $mans = job_manuals($job);
     return ['job' => $job, 'manuals' => $mans, 'acked' => manual_acked((int)$job['id'], (int)user()['id'], $mans), 'lines' => $lines, 'checkin' => $ck && (int)$ck['vendor_id'] === (int)$job['vendor_id'] ? $ck : null, 'checkin_other' => $ck && (int)$ck['vendor_id'] !== (int)$job['vendor_id'] ? $ck['vendor_name'] : null,
-        'geo' => ['pin' => $vg && $vg['geo_lat'] !== null && $vg['geo_lat'] !== '', 'radius' => (int)($vg['geo_radius'] ?? 0 ?: setting('geo_radius', '250')), 'required' => flag('geo_checkin_required'), 'today' => $job['scheduled_date'] === today() || $job['status'] !== 'ASSIGNED'], 'can_lot' => flag('inspector_new_job') && !in_array($job['status'], ['CLOSED', 'CANCELLED', 'EMAILED'], true),
+        'geo' => ['pin' => $vg && $vg['geo_lat'] !== null && $vg['geo_lat'] !== '', 'radius' => (int)($vg['geo_radius'] ?? 0 ?: setting('geo_radius', '250')), 'required' => flag('geo_checkin_required'), 'today' => $job['scheduled_date'] === today() || $job['status'] !== 'ASSIGNED'], 'can_lot' => !in_array($job['status'], ['CLOSED', 'CANCELLED', 'EMAILED'], true),
         'items' => all('SELECT ' . img_item_sql() . ' img, i.id, i.sku, i.product, i.ready_qty, i.insp_qty, i.order_qty, i.status, i.instructions, i.parent_id, i.lot_seq FROM qc_items i WHERE i.job_id=? ORDER BY COALESCE(i.parent_id, i.id), COALESCE(i.lot_seq, 1), i.id', [$job['id']]),
         'attachments' => array_map(fn($a) => $a + ['url' => url('file', ['p' => $a['path']])], all('SELECT * FROM attachments WHERE job_id=?', [$job['id']])),
         'can_add' => flag('inspector_new_job') && in_array($job['status'], ['ASSIGNED', 'IN_PROGRESS', 'SUBMITTED', 'UNDER_REVIEW', 'RETURNED'], true)];
@@ -312,7 +317,7 @@ case 'submit':
     if (!$f['inspector_result']) $miss[] = 'Final result';
     if ($miss) json_out(['error' => 'Cannot submit — complete: ' . implode(', ', array_unique($miss))], 422);
     $wasReturned = in_array($f['status'], ['RETURNED', 'SUBMITTED', 'UNDER_REVIEW'], true);
-    update('qc_items', ['status' => 'SUBMITTED', 'submitted_at' => now(), 'return_sections' => null], 'id=?', [$it['id']]);
+    update('qc_items', ['status' => 'SUBMITTED', 'submitted_at' => now(), 'return_sections' => null, 'inspected_by' => $admin && $it['inspected_by'] ? $it['inspected_by'] : $me['id']], 'id=?', [$it['id']]);
     audit('item', (int)$it['id'], $wasReturned ? 'RESUBMITTED' : 'SUBMITTED', 'status', $f['status'], 'SUBMITTED');
     refresh_job_status((int)$job['id']);
     if (!val('SELECT submitted_at FROM qc_jobs WHERE id=?', [$job['id']])) q('UPDATE qc_jobs SET submitted_at=? WHERE id=?', [now(), $job['id']]);
@@ -361,8 +366,8 @@ api('GET', 'app/newjob', ['inspector'], function () {
         'qc_types' => array_column(all('SELECT name FROM qc_types ORDER BY id'), 'name'), 'products' => array_column(all('SELECT name FROM product_categories ORDER BY name'), 'name')];
 });
 api('POST', 'app/newjob', ['inspector'], function () {
-    if (!flag('inspector_new_job')) fail('Creating jobs on site is switched off. Ask Super Admin.', 403);
     $me = user(); $in = inp();
+    if (!(int)($in['lot_of'] ?? 0) && !flag('inspector_new_job')) fail('Creating jobs on site is switched off. Ask Super Admin.', 403);
     // next QC lot / re-inspection of an existing SKU line in my job
     if ($lot = (int)($in['lot_of'] ?? 0)) {
         $r = one('SELECT * FROM qc_items WHERE id=?', [$lot]); $job = $r ? job_load((int)$r['job_id']) : null;
