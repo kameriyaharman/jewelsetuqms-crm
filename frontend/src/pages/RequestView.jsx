@@ -9,6 +9,7 @@ import { fdate, fdt, num, today } from '../app/util';
 import { SchedulePanel } from './Requests';
 import { DeleteJobs } from './Jobs';
 import { JobWork } from './Tasks';
+import { PoDocsPanel } from './PoDocs';
 
 const FLOW = ['REQUESTED', 'SCHEDULED', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'EMAILED', 'CLOSED'];
 const SCOPES = [['JOB', 'Same as job'], ['BULK100', 'Bulk 100%'], ['AQL1.5', 'AQL 1.5'], ['AQL2.5', 'AQL 2.5'], ['AQL4.0', 'AQL 4.0'], ['DEFINED', 'Defined sample qty'], ['SAMPLE', 'Sample QC']];
@@ -85,6 +86,7 @@ export default function RequestView() {
             <small className="muted" style={{ display: 'block', marginTop: 6, fontSize: 11.5 }}>Super Admin only · removes designs, inspection data &amp; reports permanently</small></div>}
           {delJob && <DeleteJobs jobs={[j]} onClose={() => setDelJob(false)} onDone={(x) => { setDelJob(false); toast(x.message); nav('/jobs'); }} />}
           {c.cancel && <div className="card"><button className="btn block" style={{ color: 'var(--ruby)' }} disabled={busy} onClick={async () => { await act({ act: 'cancel' }, 'Cancel this QC request?'); }}>Cancel request</button></div>}
+          {['super_admin', 'back_office', 'qc_manager'].includes(r) && <div className="card"><h2 className="mb">📄 PO / Vendor Spec Sheet</h2><PoDocsPanel jobId={j.id} /></div>}
           {['super_admin', 'back_office', 'qc_manager'].includes(r) && <JobWork job={j} />}
           <div className="card"><h2 className="mb">Activity</h2>
             {!d.log.length ? <Empty>No activity yet.</Empty> : <div className="timeline">{d.log.map((l) => <div key={l.id}><b>{l.action.replace(/_/g, ' ')}</b> {l.new_val ? '· ' + String(l.new_val).slice(0, 60) : ''}<small>{fdt(l.created_at)}</small><br /><span className="muted" style={{ fontSize: 12 }}>{l.uname || 'System'}</span></div>)}</div>}

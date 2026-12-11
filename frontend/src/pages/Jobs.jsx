@@ -5,6 +5,7 @@ import { useAuth } from '../app/auth';
 import { post } from '../app/api';
 import { Badge, Empty, Icon, InspSt, Loader, Modal, Sel, useAction, useApi, useForm, Thumb, Paged } from '../app/ui';
 import { LV, Lv } from './Tasks';
+import { PoDocsTrigger } from './PoDocs';
 import { fdate, num, today } from '../app/util';
 
 const TABS = [['ALL', 'All'], ['UNASSIGNED', 'Unassigned'], ['ASSIGNED', 'Assigned'], ['IN_PROGRESS', 'In progress'], ['REVIEW', 'Review'], ['OPEN', 'Open / partial QC'], ['CLOSED', 'Complete / closed']];
@@ -60,7 +61,7 @@ export default function Jobs() {
             <th>QC job no.</th><th>Client</th><th>Vendor</th><th>PO</th><th>SKU</th>{f === 'OPEN' ? <><th className="num">Order</th><th className="num">Accepted</th><th className="num">Balance</th></> : <th>QC date</th>}<th>Inspector</th><th>Status</th></tr></thead><tbody>
           {pr.map((j) => <tr key={j.id} className={sel === j.id ? 'sel' : ''}>
             {canAssign && <td>{canPick(j) && <input type="checkbox" checked={pick.has(j.id)} onChange={() => toggle(j.id)} />}</td>}
-            <td><div className="skucell"><Thumb src={j.img} size={40} alt={j.job_no} /><Link className="strong mono" to={'/request/' + j.id}>{j.job_no}</Link></div></td><td>{j.client_code}</td><td>{j.vendor_name}</td><td className="mono"><a href="#" onClick={(e) => { e.preventDefault(); setSearch(j.po_no); go({ q: j.po_no, id: '' }); }}>{j.po_no}</a></td><td>{+j.skus === 1 ? <span className="mono">{j.sku1}</span> : `${j.skus} SKUs`}</td>
+            <td><div className="skucell"><Thumb src={j.img} size={40} alt={j.job_no} /><Link className="strong mono" to={'/request/' + j.id}>{j.job_no}</Link></div></td><td>{j.client_code}</td><td>{j.vendor_name}</td><td className="mono"><a href="#" onClick={(e) => { e.preventDefault(); setSearch(j.po_no); go({ q: j.po_no, id: '' }); }}>{j.po_no}</a> <PoDocsTrigger jobId={j.id} count={j.po_docs} po={j.po_no} /></td><td>{+j.skus === 1 ? <span className="mono">{j.sku1}</span> : `${j.skus} SKUs`}</td>
             {f === 'OPEN' ? <><td className="num">{num(j.bal?.order)}</td><td className="num ok-t"><b>{num(j.bal?.accepted)}</b></td><td className="num bad-t"><b>{num(j.bal?.pending)}</b></td></> : <>
             <td>{fdate(j.scheduled_date, 'd M')} <small>{j.time_slot}</small></td></>}<td>{j.insp_code ? `${j.insp_code} · ${j.insp_name.split(' ')[0]}` : '—'}</td>
             <td>{!j.inspector_id && ['SCHEDULED', 'REQUESTED'].includes(j.status) ? <Badge s="UNASSIGNED" /> : <Badge s={j.status} />}

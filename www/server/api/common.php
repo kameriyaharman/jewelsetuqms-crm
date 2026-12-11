@@ -105,6 +105,7 @@ api('GET', 'file', R_ALL, function () {
     $avatar = str_starts_with($p, 'avatars/');   // profile photos: visible to any logged-in user
     $team = false;
     if (str_starts_with($p, 'chat/')) { $ch = one('SELECT c.* FROM chat_messages m JOIN chat_channels c ON c.id=m.channel_id WHERE m.file_path=?', [$p]); if (!$ch || !chat_can($ch)) fail('Forbidden', 403); $team = true; }
+    if (str_starts_with($p, 'podocs/')) { $pd = one('SELECT * FROM po_docs WHERE path=?', [$p]); if (!$pd || !po_docs_can((int)$pd['client_id'], $pd['vendor_id'] ? (int)$pd['vendor_id'] : null, $pd['po_no'])) fail('Forbidden', 403); $team = true; }
     if (str_starts_with($p, 'tasks/')) { $tk = one('SELECT t.* FROM task_activity a JOIN tasks t ON t.id=a.task_id WHERE a.file_path=?', [$p]); if (!$tk || !task_visible($tk)) fail('Forbidden', 403); $team = true; }
     if (!$job && !is_internal() && !$mine && !$man && !$avatar && !$team) fail('Forbidden', 403);
     $mime = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp',

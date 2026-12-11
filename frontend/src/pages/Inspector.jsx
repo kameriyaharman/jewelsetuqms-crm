@@ -6,6 +6,7 @@ import { useAuth } from '../app/auth';
 import { flushQueue, pdfUrl, queue, post } from '../app/api';
 import { Badge, Empty, Icon, Loader, useApi, Thumb, Modal, useToast, Paged } from '../app/ui';
 import { JobWork } from './Tasks';
+import { PoDocsButton } from './PoDocs';
 import { fdate, fdt, initials, num } from '../app/util';
 import { PasswordForm, ProfileHead } from './Account';
 
@@ -141,7 +142,12 @@ const vfOf = (r) => (r.status === 'HOLD' ? 'hold' : r.status === 'RETURNED' || r
 export function AppVendor() {
   const { v, c } = useParams();
   const q = useApi('app/vendor', { v, c }); const nav = useNavigate(); const toast = useToast();
-  const [s, setS] = useState(''); const [f, setF] = useState('all'); const [busy, setBusy] = useState(false);
+  // search text, filter tab and scroll survive opening a SKU and coming back (per vendor, this browser tab only)
+  const SK = `vstate:${v}:${c}`; const saved = (() => { try { return JSON.parse(sessionStorage.getItem(SK) || '{}'); } catch { return {}; } })();
+  const [s, setS] = useState(saved.s || ''); const [f, setF] = useState(saved.f || 'all'); const [busy, setBusy] = useState(false);
+  useEffect(() => { try { sessionStorage.setItem(SK, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(SK) || '{}'), s, f })); } catch { /* private mode */ } }, [s, f, SK]);
+  useEffect(() => { if (q.data && saved.y) setTimeout(() => window.scrollTo(0, saved.y), 60); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!q.data]);
   const [lot, setLot] = useState(null); const [mv, setMv] = useState(null); const [manOpen, setManOpen] = useState(false); const [ackTick, setAckTick] = useState(false);
   return <Loader q={q}>{(d) => {
     const lock = !!(d.geo?.required && !d.checkin);
@@ -151,7 +157,11 @@ export function AppVendor() {
     const Q = s.trim().toUpperCase();
     const rows = d.rows.filter((r) => (f === 'all' ? vfOf(r) !== 'done' : vfOf(r) === f) && (!Q || r.sku.toUpperCase().includes(Q) || String(r.po_no).toUpperCase().includes(Q) || String(r.job_no).toUpperCase().includes(Q)));
     const open = (r) => { if (lock && !DONE.includes(r.status)) { toast('Check-in at the factory first', 'warn'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-      if (needAck && r.status === 'PENDING') { setManOpen(true); return; } nav('/app/inspect/' + r.id); };
+      if (needAck && r.status === 'PENDING') { setManOpen(true); return; }
+      try { sessionStorage.setItem(SK, JSON.stringify({ s, f, y: window.scrollY }));
+        // the filtered list → "Save & next matching SKU" inside the inspection screen
+        sessionStorage.setItem('vnext', JSON.stringify({ back: `/app/vendor/${v}/${c}`, q: s.trim(), last: r.id, ids: rows.filter((x) => !DONE.includes(x.status) && x.status !== 'HOLD').map((x) => x.id) })); } catch { /* ignore */ }
+      nav('/app/inspect/' + r.id); };
     const addLot = async () => { setBusy(true); try { const x = await post('app/newjob', { lot_of: lot.root, ready_qty: lot.ready }); toast(x.message); nav('/app/inspect/' + x.first); } catch (e) { toast(e.message, 'err'); } setBusy(false); };
     const ack = async () => { setBusy(true); try { const x = await post('manuals/ack', { job_ids: d.jobs.map((j) => j.id) }); toast(x.message); setManOpen(false); q.reload(); } catch (e) { toast(e.message, 'err'); } setBusy(false); };
     const btn = (r) => r.status === 'PENDING' ? 'START QC' : r.status === 'RETURNED' ? 'FIX' : DONE.includes(r.status) ? 'VIEW' : r.status === 'HOLD' ? 'VIEW' : 'CONTINUE';
@@ -161,12 +171,14 @@ export function AppVendor() {
       {d.manuals.length > 0 && <button className="manalert" onClick={() => setManOpen(true)}><span>⚠️ <b>Client QC Manual &amp; Special Instructions</b> ({d.manuals.length} file{d.manuals.length > 1 ? 's' : ''}){needAck ? ' — read & confirm before START QC' : ''}</span><b>TAP TO VIEW</b></button>}
       <CheckIn d={{ ...d, job: d.job }} reload={q.reload} />
       {lock && <div className="note" style={{ marginBottom: 10, fontSize: 12.5 }}>🔒 <b>Step 1: Check-in at the factory.</b> Designs open for inspection after check-in.</div>}
-      <div className="vsearch"><input type="search" placeholder="Search SKU / PO no. / job no." value={s} onChange={(e) => setS(e.target.value)} /></div>
+      <div className="vsearch"><input type="text" inputMode="search" placeholder="Search SKU / PO no. / job no." value={s} onChange={(e) => setS(e.target.value)} />{s && <button type="button" className="vclear" aria-label="Clear search" onClick={() => setS('')}>✕</button>}</div>
+      {Q && <div className="vqhint">Showing <b>{rows.length}</b> design{rows.length === 1 ? '' : 's'} for “{s.trim()}” — this search stays when you come back from a SKU.</div>}
       <div className="pills">{VF.map(([k, l]) => <button key={k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} ({cnt[k]})</button>)}</div>
       <div className="mcard" style={{ padding: '4px 12px' }}>{!rows.length ? <Empty>{Q ? 'No design matches this search.' : 'Nothing here.'}</Empty> : rows.map((r) => <div key={r.root} className="vrow">
         <span onClick={() => open(r)} style={{ cursor: 'pointer' }}><Thumb src={r.img} size={54} alt={r.sku} /></span>
         <div style={{ flex: 1, minWidth: 0 }} onClick={() => open(r)}><b className="mono" style={{ fontSize: 13.5 }}>{r.sku}</b>{r.lots > 1 && <small style={{ display: 'inline' }}> · Lot {r.lot}</small>}
           <small>PO {r.po_no} · {r.job_no}</small>
+          {d.po_docs?.[r.po_no] && <PoDocsButton docs={d.po_docs[r.po_no]} po={r.po_no} />}
           <small><b style={{ color: r.pending ? '#b4561b' : 'var(--ok)' }}>{num(r.pending)}</b> pending / {num(r.order)} order{r.accepted ? ` · OK ${num(r.accepted)}` : ''}</small>
           {r.instructions && <small className="vins">📝 {r.instructions}</small>}</div>
         <div className="vact"><Badge s={r.status} />

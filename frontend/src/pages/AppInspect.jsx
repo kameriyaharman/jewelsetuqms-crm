@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { MPage } from '../app/Layout';
 import { flushQueue, get, inspectSend, post } from '../app/api';
 import { Badge, Icon, Modal, Spinner, useToast, Thumb } from '../app/ui';
+import { PoDocsButton } from './PoDocs';
 import { compressImage, fdt, ITEM_STATUS, num, today } from '../app/util';
 
 const mres = (m) => { if (m.actual === '' || m.actual == null || m.spec === '' || m.spec == null) return ''; return Math.abs(parseFloat(m.actual) - parseFloat(m.spec)) <= Math.abs(parseFloat(m.tol) || 0) + 1e-9 ? 'PASS' : 'FAIL'; };
@@ -11,6 +12,8 @@ const PFN = ({ value, onChange, opts = ['PASS', 'FAIL', 'NA'], labels, disabled,
 const SEV = ({ value, onChange, opts, disabled }) => <div className="sev" style={{ gridTemplateColumns: `repeat(${opts.length},1fr)` }}>{opts.map((v) => <label key={v}><input type="radio" disabled={disabled} checked={value === v} onChange={() => onChange(v)} />{v}</label>)}</div>;
 const KINDS = [['defect', 'Defect evidence'], ['product', 'Actual product image'], ['xrf', 'XRF micron report'], ['weight', 'Digital weight scale'], ['packaging', '925 stamping / barcode / packaging'], ['dimension', 'Dimension'], ['other', 'Other']];
 
+/** back from a SKU → the vendor list it was opened from (keeps its search) */
+const vnBack = (id) => { try { const v = JSON.parse(sessionStorage.getItem('vnext') || 'null'); return v && (v.ids.includes(+id) || v.last === +id) ? v.back : null; } catch { return null; } };
 export default function AppInspect() {
   const { id } = useParams(); const nav = useNavigate(); const toast = useToast();
   const [D, setD] = useState(null); const [S, setS] = useState(null); const [err, setErr] = useState('');
@@ -98,7 +101,13 @@ export default function AppInspect() {
     if (!navigator.onLine) { toast('You are offline — data is saved. Submit when back online.', 'warn'); return; }
     setBusy(true); await flushQueue();
     try { const r = await inspectSend({ action: 'submit', item_id: it.id }); localStorage.removeItem(DK); toast(D.after_submit ? 'Changes resubmitted for review ✓' : 'Submitted for review ✓');
-      if (D.admin) nav('/review/' + it.id); else nav(r.next ? '/app/inspect/' + r.next : '/app/job/' + job.id); }
+      if (D.admin) { nav('/review/' + it.id); return; }
+      // came from a vendor search → next open SKU of the same search, else back to that filtered list
+      const vn = (() => { try { return JSON.parse(sessionStorage.getItem('vnext') || 'null'); } catch { return null; } })();
+      if (vn && vn.ids.includes(+it.id)) { const rest = vn.ids.filter((x) => x !== +it.id); sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest }));
+        const k = vn.ids.indexOf(+it.id); const nx = vn.ids.slice(k + 1).concat(vn.ids.slice(0, k))[0];
+        if (nx) toast(`Next matching SKU${vn.q ? ' for “' + vn.q + '”' : ''}`); if (nx) sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest, last: nx })); nav(nx ? '/app/inspect/' + nx : vn.back); return; }
+      nav(r.next ? '/app/inspect/' + r.next : '/app/job/' + job.id); }
     catch (e) { toast(e.message, 'err'); }
     setBusy(false);
   };
@@ -143,7 +152,7 @@ export default function AppInspect() {
     <div className="mcard" style={{ textAlign: 'center', padding: 24 }}><div style={{ fontSize: 34 }}>📍</div><b>Check-in at the factory first</b>
       <p className="muted" style={{ fontSize: 13 }}>Inspection of {it.sku} opens after you check-in at {job.vendor_name}.</p>
       <Link to={'/app/job/' + job.id} className="bigbtn gold" style={{ display: 'flex', textDecoration: 'none', margin: 0 }}>GO TO CHECK-IN</Link></div></MPage>;
-  return <MPage title={(D.admin ? 'Edit · ' : '') + it.sku} back={D.admin ? (['SUBMITTED', 'UNDER_REVIEW'].includes(it.status) ? '/review/' + it.id : it.status === 'APPROVED' ? '/report/' + it.id : '/request/' + job.id) : '/app/job/' + job.id} right={ed && !D.admin ? <button className="btn sm" style={{ background: '#fff3', color: '#fff', borderColor: '#fff5' }} onClick={() => setHold(true)} title="Hold for approval"><Icon n="pause" /></button> : null}>
+  return <MPage title={(D.admin ? 'Edit · ' : '') + it.sku} back={D.admin ? (['SUBMITTED', 'UNDER_REVIEW'].includes(it.status) ? '/review/' + it.id : it.status === 'APPROVED' ? '/report/' + it.id : '/request/' + job.id) : vnBack(it.id) || '/app/job/' + job.id} right={ed && !D.admin ? <button className="btn sm" style={{ background: '#fff3', color: '#fff', borderColor: '#fff5' }} onClick={() => setHold(true)} title="Hold for approval"><Icon n="pause" /></button> : null}>
     <div className="offbar">Offline — saved on this phone. Changes will sync when internet returns.</div>
     {it.status === 'HOLD' && <div className="note" style={{ marginBottom: 10 }}><b>⏸ ON HOLD — waiting for {it.hold_for} approval</b><br />{it.hold_reason}<br /><small>{fdt(it.hold_at)}</small><br />Continue with other SKUs; you'll get a notification when they respond.</div>}
     {it.hold_status && it.hold_status !== 'PENDING' && <div className="note rose" style={{ marginBottom: 10 }}><b>{it.hold_for} {String(it.hold_status).toLowerCase()}</b>: {it.hold_response || '—'}<br /><small>Your question: {it.hold_reason}</small></div>}
@@ -158,6 +167,7 @@ export default function AppInspect() {
       <Thumb src={it.img} size={110} alt={it.sku} />
       <div style={{ flex: 1, minWidth: 0 }}><b className="mono">{it.sku}</b><br /><small className="muted">{it.product} · {it.metal}{it.plating ? ' · ' + it.plating : ''}</small>
         {it.instructions && <div className="note gold" style={{ margin: '8px 0 0', fontSize: 12.5 }}><b>Client instructions:</b><p className="spec-pre">{it.instructions}</p></div>}</div></div>}
+    {D.po_docs?.length > 0 && <div style={{ marginBottom: 10 }}><PoDocsButton docs={D.po_docs} po={job.po_no} block /></div>}
     <details className="mcard" open={!S.started}><summary style={{ fontWeight: 650, cursor: 'pointer' }}>Product information</summary>
       <div className="mgrid2 mt">{[['SKU / design no', it.sku], ['Product', it.product], ['PO number', job.po_no], ['Order qty', num(it.order_qty) + ' pcs'], ['Ready for QC', num(it.ready_qty) + ' pcs'], ['Metal', it.metal],
         ['Plating', it.plating], ['Length', it.length], ['Lock', it.lock_type], ['Stamping', it.stamping], ['Client style / ref', it.style_ref || '—'], ['Stone / setting', it.stone_setting || '—'],

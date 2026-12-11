@@ -279,17 +279,19 @@ function parse_scope(string $s): ?array {
 function import_allowed(): bool {
     $isV = role() === 'vendor';
     if ($isV && !flag('enable_vendor_qc_request')) fail('Bulk Excel requests are not enabled yet.', 403);
+    if (role() === 'client' && !flag('enable_client_qc_request')) fail('QC requests from the client portal are not enabled yet.', 403);
     return $isV;
 }
-api('GET', 'import', ['super_admin', 'back_office', 'vendor'], function () {
+api('GET', 'import', ['super_admin', 'back_office', 'vendor', 'client'], function () {
     $isV = import_allowed();
-    $clients = $isV ? all("SELECT c.id, c.code, c.name FROM clients c JOIN client_vendor m ON m.client_id=c.id WHERE m.vendor_id=? AND c.status='ACTIVE' ORDER BY c.code", [user()['vendor_id']])
-        : all("SELECT id, code, name FROM clients WHERE status='ACTIVE' ORDER BY code");
+    $isC = role() === 'client'; $myC = (int)(user()['client_id'] ?? 0);
+    $clients = $isC ? all("SELECT id, code, name FROM clients WHERE id=?", [$myC]) : ($isV ? all("SELECT c.id, c.code, c.name FROM clients c JOIN client_vendor m ON m.client_id=c.id WHERE m.vendor_id=? AND c.status='ACTIVE' ORDER BY c.code", [user()['vendor_id']])
+        : all("SELECT id, code, name FROM clients WHERE status='ACTIVE' ORDER BY code"));
     require_once ROOT . '/app/xlsx.php';
-    $vend = $isV ? [] : all("SELECT m.client_id, v.id, v.name, v.code FROM client_vendor m JOIN vendors v ON v.id=m.vendor_id WHERE v.status='ACTIVE' ORDER BY v.name");
-    return ['clients' => $clients, 'vendors' => $vend, 'import' => $_SESSION['import'] ?? null, 'columns' => IMPORT_COLS, 'vendor_mode' => $isV];
+    $vend = $isV ? [] : ($isC ? all("SELECT m.client_id, v.id, v.name, v.code FROM client_vendor m JOIN vendors v ON v.id=m.vendor_id WHERE v.status='ACTIVE' AND m.client_id=? ORDER BY v.name", [$myC]) : all("SELECT m.client_id, v.id, v.name, v.code FROM client_vendor m JOIN vendors v ON v.id=m.vendor_id WHERE v.status='ACTIVE' ORDER BY v.name"));
+    return ['clients' => $clients, 'vendors' => $vend, 'import' => $_SESSION['import'] ?? null, 'columns' => IMPORT_COLS, 'vendor_mode' => $isV, 'client_mode' => $isC];
 });
-api('POST', 'import/reset', ['super_admin', 'back_office', 'vendor'], function () { unset($_SESSION['import']); return ['ok' => true]; });
+api('POST', 'import/reset', ['super_admin', 'back_office', 'vendor', 'client'], function () { unset($_SESSION['import']); return ['ok' => true]; });
 /** Save a picture taken out of an uploaded Excel file; returns its upload path. */
 function import_img_save(array $img): ?string {
     $dir = UPLOAD_DIR . '/imports/img'; if (!is_dir($dir)) @mkdir($dir, 0775, true);
@@ -362,11 +364,12 @@ function parse_techsheet(array $rows, array $images, int $hdrRow, array $col): a
     }
     return $out;
 }
-api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor'], function () {
+api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor', 'client'], function () {
     require_once ROOT . '/app/xlsx.php';
     $isV = import_allowed();
     $cid = (int)in_('client_id'); $client = one('SELECT * FROM clients WHERE id=?', [$cid]);
     if ($isV && !one('SELECT 1 FROM client_vendor WHERE client_id=? AND vendor_id=?', [$cid, user()['vendor_id']])) fail('Client not mapped to you.');
+    if (role() === 'client' && $cid !== (int)user()['client_id']) fail('You can only upload requests for your own company.', 403);
     $f = $_FILES['file'] ?? null;
     if (!$client || !$f || $f['error'] !== UPLOAD_ERR_OK) fail('Select a client and an Excel file.');
     $ext = strtolower(pathinfo($f['name'], PATHINFO_EXTENSION));
@@ -457,12 +460,14 @@ api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor'], function 
         }
     }
     $saved = save_upload($f, 'imports', ['xlsx', 'csv', 'xls']);
-    $_SESSION['import'] = ['client_id' => $cid, 'client' => $client['code'], 'file' => $f['name'], 'size' => $f['size'], 'rows' => $rows, 'path' => $saved['path'] ?? null,
+    // optional PO-wise vendor spec sheet / PO copy — linked to client + vendor + PO when the jobs are created
+    $poDocs = []; if (is_internal()) foreach (files_array('po_files') as $pf) if ($sv = save_upload($pf, 'podocs', PO_DOC_EXT)) $poDocs[] = $sv;
+    $_SESSION['import'] = ['po_docs' => $poDocs, 'po_note' => is_internal() ? trim((string)in_('po_note')) : '', 'client_id' => $cid, 'client' => $client['code'], 'file' => $f['name'], 'size' => $f['size'], 'rows' => $rows, 'path' => $saved['path'] ?? null,
         'format' => $tech ? 'techsheet' : 'table', 'images' => $nimg];
     return ['ok' => true, 'import' => $_SESSION['import']];
 });
 const IMPORT_HARD_ERRORS = ['Select vendor', 'Unknown vendor', 'PO missing', 'SKU missing', 'Ready qty missing'];
-api('POST', 'import/create', ['super_admin', 'back_office', 'vendor'], function () {
+api('POST', 'import/create', ['super_admin', 'back_office', 'vendor', 'client'], function () {
     $isV = import_allowed(); $imp = $_SESSION['import'] ?? null;
     if (!$imp) fail('Upload a file first.');
     $status = in_('mode') === 'draft' ? 'DRAFT' : 'REQUESTED';
@@ -473,10 +478,10 @@ api('POST', 'import/create', ['super_admin', 'back_office', 'vendor'], function 
     $groups = []; foreach ($imp['rows'] as $k => $r) {
         if ($r['errors']) { if (!isset($pass[$k]) || array_intersect($r['errors'], IMPORT_HARD_ERRORS)) continue; $r['passed'] = $r['errors']; }
         $groups[$one ? 'r' . $k : $r['vendor_id'] . '|' . $r['po'] . '|' . $r['scope']['label']][] = $r; }
-    $made = []; $jobs = []; $byPo = [];
+    $made = []; $jobs = []; $byPo = []; $docDone = [];
     foreach ($groups as $g) {
         $f = $g[0]; $sc = $f['scope'];
-        $job = ['req_no' => next_req_no(), 'source' => $isV ? 'Vendor portal' : 'Excel import', 'client_id' => $imp['client_id'], 'vendor_id' => $f['vendor_id'], 'po_no' => $f['po'],
+        $job = ['req_no' => next_req_no(), 'source' => $isV ? 'Vendor portal' : (role() === 'client' ? 'Client portal' : 'Excel import'), 'client_id' => $imp['client_id'], 'vendor_id' => $f['vendor_id'], 'po_no' => $f['po'],
             'qc_type' => $sc['scope'] === 'SAMPLE' ? 'Pre-production' : 'Pre-shipment', 'location' => explode(',', (string)val('SELECT location FROM vendors WHERE id=?', [$f['vendor_id']]))[0],
             'requested_date' => $f['date'] ?: date('Y-m-d', strtotime('+2 days')), 'scope' => $sc['scope'], 'bulk_mode' => $sc['bulk_mode'], 'insp_level' => 'II',
             'aql_critical' => 0, 'aql_major' => $sc['aql_major'], 'aql_minor' => 4.0, 'defined_qty' => $sc['defined_qty'], 'allow_excess' => 0,
@@ -497,25 +502,32 @@ api('POST', 'import/create', ['super_admin', 'back_office', 'vendor'], function 
         audit('job', $jid, 'CREATE', 'source', null, 'Excel import');
         if ($passed) audit('job', $jid, 'IMPORT_PASS', 'errors', null, mb_substr(implode('; ', $passed), 0, 250));
         $made[] = $job['job_no'] ?? $job['req_no']; $byPo[$job['po_no']][] = $jid;
+        $dk = $f['vendor_id'] . '|' . $f['po'];
+        if ((!empty($imp['po_docs']) || ($imp['po_note'] ?? '') !== '') && !isset($docDone[$dk])) { $docDone[$dk] = 1;
+            foreach ($imp['po_docs'] ?? [] as $pd) if (!val('SELECT id FROM po_docs WHERE client_id=? AND vendor_id=? AND po_no=? AND path=?', [$imp['client_id'], $f['vendor_id'], $f['po'], $pd['path']]))
+                insert('po_docs', ['client_id' => $imp['client_id'], 'vendor_id' => $f['vendor_id'], 'po_no' => $f['po'], 'path' => $pd['path'], 'name' => $pd['name'], 'note' => ($imp['po_note'] ?? '') ?: null, 'created_by' => user()['id'], 'created_at' => now()]);
+            if (empty($imp['po_docs']) && ($imp['po_note'] ?? '') !== '') insert('po_docs', ['client_id' => $imp['client_id'], 'vendor_id' => $f['vendor_id'], 'po_no' => $f['po'], 'note' => $imp['po_note'], 'created_by' => user()['id'], 'created_at' => now()]); }
     }
     // one notification per PO instead of one per design
     if ($status === 'REQUESTED') foreach ($byPo as $po => $ids) {
         $j1 = job_load($ids[0]); $n = count($ids);
         notify_job_parties($j1, ($n > 1 ? "$n QC job cards" : "QC request {$j1['req_no']}") . " created from Excel · PO $po", $n > 1 ? 'jobs?q=' . rawurlencode($po) : 'request/' . $ids[0]);
+        if (role() === 'client') notify_role('back_office', "Client bulk request · $n design(s) · PO $po", 'jobs?q=' . rawurlencode($po));
         if ($isV) notify_role('back_office', "Vendor bulk request · $n design(s) · PO $po", 'jobs?q=' . rawurlencode($po));
     }
     unset($_SESSION['import']);
     $show = count($made) > 6 ? implode(', ', array_slice($made, 0, 3)) . ' … ' . end($made) : implode(', ', $made);
     return ['ok' => true, 'created' => $made, 'po' => array_keys($byPo), 'message' => count($made) . ($one ? ' job card(s) — one per design — ' : ' QC request(s) ') . "created ($show) — status $status."];
 });
-api('GET', 'import/template', ['super_admin', 'back_office', 'vendor'], function () {
+api('GET', 'import/template', ['super_admin', 'back_office', 'vendor', 'client'], function () {
     require_once ROOT . '/app/xlsx.php';
     if (in_('errors') && !empty($_SESSION['import'])) {
         $rows = [array_merge(['Row'], IMPORT_COLS, ['Issues'])];
         foreach ($_SESSION['import']['rows'] as $r) if ($r['errors'] || $r['warnings']) $rows[] = array_merge([$r['n']], $r['raw'], [implode('; ', array_merge($r['errors'], $r['warnings']))]);
         $name = 'import_errors_' . date('Ymd_His') . '.xlsx';
     } else {
-        $v = role() === 'vendor' ? val('SELECT name FROM vendors WHERE id=?', [user()['vendor_id']]) : 'Ashok Jewels';
+        $v = role() === 'vendor' ? val('SELECT name FROM vendors WHERE id=?', [user()['vendor_id']])
+            : (role() === 'client' ? (val('SELECT v.name FROM client_vendor m JOIN vendors v ON v.id=m.vendor_id WHERE m.client_id=? ORDER BY v.name LIMIT 1', [user()['client_id']]) ?: 'Vendor name') : 'Ashok Jewels');
         $d = fn($n) => date('d-m-Y', strtotime("+$n days"));
         $rows = [IMPORT_COLS,
             [$v, '81966', 'KNK01268FS0033', '', 'KP-FS0033', 'CZ', 'Prong', 'Necklace', 1150, 1150, 'Bulk 100%', '925 Silver', 'White rhodium', '2.75 g', '16+2 inch', 'Lobster lock', '925 + ARCL + LGDS', $d(3), 'Spec.pdf', 'Length tolerance ±0.25 inch; check clasp strength'],

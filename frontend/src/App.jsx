@@ -85,7 +85,7 @@ export default function App() {
       <Route path="/request/new" element={G(['super_admin', 'back_office', 'client', 'vendor'], <RequestForm />)} />
       <Route path="/request/:id/edit" element={G(['super_admin', 'back_office', 'client', 'vendor'], <RequestForm />)} />
       <Route path="/request/:id" element={G([...INT, 'client', 'vendor'], <RequestView />)} />
-      <Route path="/import" element={G(['super_admin', 'back_office', 'vendor'], <Import />)} />
+      <Route path="/import" element={G(['super_admin', 'back_office', 'vendor', 'client'], <Import />)} />
       <Route path="/jobs" element={G(INT, <Jobs />)} />
       <Route path="/schedule" element={G([...INT, 'client', 'vendor'], <Schedule />)} />
       <Route path="/review" element={G(['super_admin', 'qc_manager'], <Review />)} />

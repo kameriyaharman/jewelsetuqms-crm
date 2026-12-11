@@ -87,6 +87,7 @@ api('GET', 'app/vendor', ['inspector'], function () {
     $open = array_values(array_filter($jobs, fn($j) => in_array($j['status'], ['ASSIGNED', 'IN_PROGRESS', 'PARTIAL', 'RETURNED'], true)));
     return ['vendor' => ['id' => $vid, 'name' => $f['vendor_name'], 'client_code' => $f['client_code'], 'location' => $f['location'], 'address' => $f['vendor_address']],
         'job' => $open[0] ?? $f, 'jobs' => array_map(fn($j) => ['id' => (int)$j['id'], 'job_no' => $j['job_no'], 'po_no' => $j['po_no'], 'status' => $j['status']], $jobs), 'rows' => $rows,
+        'po_docs' => (function () use ($jobs, $cid, $vid) { $o = []; foreach (array_unique(array_column($jobs, 'po_no')) as $po) if ($d = po_docs($cid, $vid, (string)$po)) $o[$po] = $d; return $o ?: new stdClass(); })(),
         'manuals' => array_values($mans), 'acked' => $acked, 'checkin' => $ck && (int)$ck['vendor_id'] === $vid ? $ck : null, 'checkin_other' => $ck && (int)$ck['vendor_id'] !== $vid ? $ck['vendor_name'] : null,
         'geo' => ['pin' => $vg && $vg['geo_lat'] !== null && $vg['geo_lat'] !== '', 'radius' => (int)($vg['geo_radius'] ?? 0 ?: setting('geo_radius', '250')), 'required' => flag('geo_checkin_required')],
         'can_lot' => true];
@@ -127,7 +128,7 @@ api('GET', 'app/inspect', ['inspector', 'super_admin'], function () {
     return ['item' => $it, 'line' => $line, 'need_checkin' => $needCk, 'job' => $job, 'editable' => $editable, 'checks' => $checks, 'tests' => $tests, 'meas' => $meas, 'remarks' => $remarks,
         'defects' => all('SELECT category, type, severity, qty, remark FROM item_defects WHERE item_id=?', [$it['id']]),
         'photos' => array_map(fn($p) => ['id' => (int)$p['id'], 'kind' => $p['kind'], 'remark' => $p['remark'], 'url' => url('file', ['p' => $p['path']])], all("SELECT * FROM item_photos WHERE kind<>'ref' AND item_id=? ORDER BY id", [$it['id']])),
-        'dm' => $dm, 'plan' => jdec($it['plan_json']), 'steps' => array_values(STEPS), 'threshold' => client_threshold((int)$job['client_id']), 'express_allowed' => (bool)(int)val('SELECT express_qc FROM clients WHERE id=?', [$job['client_id']]),
+        'dm' => $dm, 'plan' => jdec($it['plan_json']), 'steps' => array_values(STEPS), 'threshold' => client_threshold((int)$job['client_id']), 'po_docs' => po_docs((int)$job['client_id'], (int)$job['vendor_id'], (string)$job['po_no']), 'express_allowed' => (bool)(int)val('SELECT express_qc FROM clients WHERE id=?', [$job['client_id']]),
         'aql' => $job['scope'] === 'BULK' && $job['bulk_mode'] === 'AQL', 'locked_qty' => flag('lock_inspected_quantity') && $job['scope'] !== 'SAMPLE' && !$admin,
         'need_photo' => flag('require_defect_photo'), 'gps' => flag('gps_on_inspection_start'),
         'attachments' => array_map(fn($a) => $a + ['url' => url('file', ['p' => $a['path']])], all('SELECT * FROM attachments WHERE job_id=? AND (item_id IS NULL OR item_id=?)', [$job['id'], $it['id']])),

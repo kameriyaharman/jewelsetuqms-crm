@@ -95,7 +95,8 @@ function db_migrate(): void {
     if ($ver === 13) { db_migrate_v14(); return; }
     if ($ver === 14) { db_migrate_v15(); return; }
     if ($ver === 15) { db_migrate_v16(); return; }
-    if ($ver >= 16) return;
+    if ($ver === 16) { db_migrate_v17(); return; }
+    if ($ver >= 17) return;
     if ($ver === 11) { db_migrate_v12(); return; }
     if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
@@ -274,6 +275,7 @@ function db_migrate_v16(): void {
         q('UPDATE qc_items SET inspected_by=? WHERE id=?', [$a['user_id'], $a['entity_id']]);
     q("UPDATE qc_items SET inspected_by=(SELECT inspector_id FROM qc_jobs j WHERE j.id=qc_items.job_id) WHERE inspected_by IS NULL AND status IN ('SUBMITTED','UNDER_REVIEW','APPROVED')");
     set_setting('schema_version', '16');
+    db_migrate_v17();
     try {
         foreach (all("SELECT id, status FROM qc_jobs WHERE status IN ('APPROVED','EMAILED') AND created_at>=?", [date('Y-m-d', strtotime('-60 days'))]) as $j)
             if (!job_lines_complete((int)$j['id'])) { q("UPDATE qc_jobs SET status='PARTIAL' WHERE id=?", [$j['id']]); insert('audit_log', ['entity' => 'job', 'entity_id' => $j['id'], 'action' => 'STATUS', 'field' => 'status', 'old_val' => $j['status'], 'new_val' => 'PARTIAL', 'created_at' => now()]); }
@@ -298,4 +300,13 @@ function site_tables(): void {
 }
 function db_ready(): bool {
     try { db()->query('SELECT 1 FROM settings LIMIT 1'); return true; } catch (Throwable $e) { return false; }
+}
+/** v17 — optional PO-wise vendor spec sheet / PO copy (client + vendor + PO no.), shown to the field team. */
+function db_migrate_v17(): void {
+    $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
+    $engine = is_sqlite() ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    $DT = is_sqlite() ? 'TEXT' : 'DATETIME';
+    db()->exec("CREATE TABLE IF NOT EXISTS po_docs (id $pk, client_id INT NOT NULL, vendor_id INT NULL, po_no VARCHAR(60) NOT NULL, path VARCHAR(255) NULL, name VARCHAR(255) NULL, note TEXT NULL, created_by INT NULL, created_at $DT NULL)$engine");
+    try { db()->exec(is_sqlite() ? 'CREATE INDEX IF NOT EXISTS ix_po_docs ON po_docs(client_id, po_no)' : 'CREATE INDEX ix_po_docs ON po_docs(client_id, po_no)'); } catch (Throwable $e) {}
+    set_setting('schema_version', '17');
 }

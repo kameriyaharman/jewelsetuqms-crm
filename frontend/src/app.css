@@ -541,3 +541,17 @@ tr.sel td{background:#fdf6e6}
 .xq-tog.on{border-style:solid;border-color:#d39a2c;background:#fdf0d9}
 .stepper a.skip{opacity:.45;text-decoration:line-through}
 .revrow.skip{opacity:.7}.revrow.skip .revdot{background:#fdf0d9;color:#9a6a12}
+
+.vsearch{display:flex;align-items:center}.vsearch input{flex:1;padding-right:38px!important}
+.vclear{margin-left:-36px;width:30px;height:30px;border:0;border-radius:50%;background:#e4e9ec;color:#334;font-size:14px;font-weight:700;cursor:pointer;flex:none}
+.vqhint{font-size:11.5px;color:var(--mut);margin:-2px 2px 8px}
+
+/* PO spec sheets */
+.podoc{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.podoc>button:first-child{flex:1;display:flex;gap:10px;align-items:center;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px;cursor:pointer;font:inherit;color:inherit}
+.podoc .pd-t{flex:1;min-width:0}.podoc .pd-t b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.podoc .pd-t small{display:block;font-size:11.5px}
+.pd-add{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.pd-add input[type=text]{flex:1;min-width:180px}
+.pd-imp{border:1px dashed var(--line);border-radius:10px;padding:10px;margin-bottom:12px;display:flex;flex-direction:column;gap:6px;background:#fbfcfc}.pd-imp b{font-size:13px}.pd-imp small{font-size:11.5px;line-height:1.4}
+.pd-trig{border:1px solid var(--line);background:#fff;border-radius:7px;font-size:11px;padding:1px 6px;cursor:pointer;color:var(--mut);margin-left:4px}.pd-trig.has{background:#fdf0d9;border-color:#e6c27a;color:#8a5a00;font-weight:700}
+.podoc-btn{display:inline-block;margin-top:5px;border:1px solid #e6c27a;background:#fdf0d9;color:#7a4f00;font:inherit;font-size:12px;font-weight:700;border-radius:8px;padding:5px 10px;cursor:pointer}
+.podoc-btn.block{display:block;width:100%;padding:11px;font-size:14px;text-align:center}

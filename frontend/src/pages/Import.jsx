@@ -13,34 +13,39 @@ const canPass = (r) => r.errors.length && !r.errors.some((e) => HARD.includes(e)
 export default function Import() {
   const [pass, setPass] = useState([]);
   const q = useApi('import'); const { refresh } = useAuth(); const nav = useNavigate(); const toast = useToast(); const { run, busy } = useAction();
+  const [poFiles, setPoFiles] = useState([]); const [poNote, setPoNote] = useState('');
   const [cid, setCid] = useState(''); const [file, setFile] = useState(null); const [up, setUp] = useState(false);
   const [vid, setVid] = useState(''); const [po, setPo] = useState(''); const [scope, setScope] = useState('');
   const doUpload = async (e) => {
-    e.preventDefault(); if (!cid || !file) { toast('Select a client and an Excel file.', 'err'); return; }
-    const fd = new FormData(); fd.append('client_id', cid); fd.append('file', file); fd.append('vendor_id', vid); fd.append('po_no', po); fd.append('scope', scope); setUp(true);
+    e.preventDefault(); const c = cid || (q.data?.client_mode ? q.data.clients[0]?.id : ''); if (!c || !file) { toast('Select a client and an Excel file.', 'err'); return; }
+    const fd = new FormData(); fd.append('client_id', c); fd.append('file', file); fd.append('vendor_id', vid); fd.append('po_no', po); fd.append('scope', scope); poFiles.forEach((x) => fd.append('po_files[]', x)); fd.append('po_note', poNote); setUp(true);
     try { const r = await upload('import/upload', fd); q.setData((d) => ({ ...d, import: r.import })); setPass([]); } catch (ex) { toast(ex.message, 'err'); }
     setUp(false);
   };
-  const create = async (mode) => { const r = await run(() => post('import/create', { mode, pass })); if (r) { refresh(); nav(q.data?.vendor_mode ? '/requests' : '/requests?src=Excel+import'); } };
+  const create = async (mode) => { const r = await run(() => post('import/create', { mode, pass })); if (r) { refresh(); nav(q.data?.vendor_mode || q.data?.client_mode ? '/requests' : '/requests?src=Excel+import'); } };
   const reset = async () => { setPass([]); await post('import/reset'); q.setData((d) => ({ ...d, import: null })); };
   return <Loader q={q}>{(d) => { const imp = d.import; const rows = imp?.rows || [];
     const valid = rows.filter((r) => !r.errors.length).length; const warn = rows.filter((r) => !r.errors.length && r.warnings.length).length; const err = rows.length - valid;
     const passable = rows.map((r, k) => (canPass(r) ? k : null)).filter((k) => k !== null); const passed = pass.filter((k) => passable.includes(k)).length; const ok = valid + passed;
     const togglePass = (k) => setPass((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
     const issues = {}; rows.forEach((r) => [...r.errors, ...r.warnings].forEach((x) => { issues[x] = (issues[x] || 0) + 1; }));
-    return <Page title={d.vendor_mode ? 'Bulk Excel QC Request' : 'Import Excel'} sub="Upload the client’s requirement sheet, see every row checked, download errors, then create QC jobs"
+    return <Page title={d.vendor_mode || d.client_mode ? 'Bulk Excel QC Request' : 'Import Excel'} sub="Upload the client’s requirement sheet, see every row checked, download errors, then create QC jobs"
       actions={<a className="btn" href={apiUrl('import/template')}><Icon n="download" /> Download Excel template</a>}>
       <div className="card mb"><div className="flow"><span className={imp ? 'done' : 'cur'}>1. Select client &amp; upload</span><span className={imp ? 'cur' : ''}>2. Preview &amp; validate</span><span>3. Create QC jobs</span></div></div>
       <div className="grid" style={{ gridTemplateColumns: 'minmax(280px,.8fr) minmax(0,2.2fr)' }}>
         <div className="card"><h2 className="mb">Import QC requirement</h2>
           <form onSubmit={doUpload}>
-            <div className="f"><label>Select client</label><Sel value={cid || imp?.client_id || ''} onChange={setCid} options={d.clients.map((c) => [c.id, c.code + ' — ' + c.name])} blank="Select client" /></div>
-            {!d.vendor_mode && <div className="f"><label>Vendor <small>(if the sheet has no Vendor column)</small></label><Sel value={vid} onChange={setVid} options={d.vendors.filter((v) => String(v.client_id) === String(cid || imp?.client_id || '')).map((v) => [v.id, v.name])} blank="From sheet" /></div>}
+            <div className="f"><label>Select client</label><Sel value={cid || imp?.client_id || (d.client_mode ? d.clients[0]?.id : '') || ''} onChange={setCid} options={d.clients.map((c) => [c.id, c.code + ' — ' + c.name])} blank="Select client" /></div>
+            {!d.vendor_mode && <div className="f"><label>Vendor <small>(if the sheet has no Vendor column)</small></label><Sel value={vid} onChange={setVid} options={d.vendors.filter((v) => String(v.client_id) === String(cid || imp?.client_id || (d.client_mode ? d.clients[0]?.id : '') || '')).map((v) => [v.id, v.name])} blank="From sheet" /></div>}
             <div className="grid g2" style={{ gap: 10 }}>
               <div className="f"><label>PO no. <small>(if not in sheet)</small></label><input value={po} onChange={(e) => setPo(e.target.value)} placeholder="e.g. JSRIDI003B" /></div>
               <div className="f"><label>QC scope <small>(if not in sheet)</small></label><Sel value={scope} onChange={setScope} options={[['Sample', 'Sample'], ['Bulk 100%', 'Bulk 100%'], ['AQL-2.5', 'AQL 2.5'], ['AQL-1.5', 'AQL 1.5']]} blank="Auto" /></div>
             </div>
             <div className="f"><label>Excel file (.xlsx or .csv)</label><input type="file" accept=".xlsx,.csv" onChange={(e) => setFile(e.target.files[0] || null)} /></div>
+            {!d.vendor_mode && !d.client_mode && <div className="pd-imp"><b>+ Attach Spec Sheet / PO Copy <small>(optional)</small></b>
+              <small className="muted">Only for vendors whose spec sheet / PO copy must be checked. Linked to Client + Vendor + PO of every row, so all designs of that PO show it in the app. Normal vendors — skip.</small>
+              <input type="file" multiple accept=".pdf,.xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(e) => setPoFiles([...e.target.files])} />
+              <input type="text" value={poNote} onChange={(e) => setPoNote(e.target.value)} placeholder="Extra QC note (optional)" /></div>}
             <button className="btn pri block" disabled={up}>{up ? 'Reading…' : 'Upload & validate'}</button>
           </form>
           {imp && <div className="note rose mt">📄 <b>{imp.file}</b><br />{rows.length} {imp.format === 'techsheet' ? 'designs (tech sheet)' : 'rows'} · {imp.images || 0} product images · {Math.round(imp.size / 1024)} KB</div>}

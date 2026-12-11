@@ -12,7 +12,7 @@ api('GET', 'jobs', R_INT, function () {
     foreach ($groups as $k => $g) $counts[$k] = (int)val("SELECT COUNT(*) $base AND j.status IN ('" . implode("','", $g) . "')", $bp);
     $w = $base;
     if ($f === 'UNASSIGNED') $w .= ' AND j.inspector_id IS NULL'; elseif (isset($groups[$f])) $w .= " AND j.status IN ('" . implode("','", $groups[$f]) . "')";
-    $rows = all("SELECT j.*, " . img_job_sql() . " img, c.code client_code, v.name vendor_name, u.emp_code insp_code, u.name insp_name, (SELECT COUNT(*) FROM qc_items i WHERE i.job_id=j.id AND i.parent_id IS NULL) skus,
+    $rows = all("SELECT j.*, " . img_job_sql() . " img, c.code client_code, v.name vendor_name, u.emp_code insp_code, u.name insp_name, (SELECT COUNT(*) FROM qc_items i WHERE i.job_id=j.id AND i.parent_id IS NULL) skus, (SELECT COUNT(*) FROM po_docs pd WHERE pd.client_id=j.client_id AND pd.po_no=j.po_no AND (pd.vendor_id IS NULL OR pd.vendor_id=j.vendor_id)) po_docs,
         (SELECT MIN(i.sku) FROM qc_items i WHERE i.job_id=j.id) sku1 $w ORDER BY " . ($f === 'OPEN' ? 'j.po_no, j.id' : 'j.scheduled_date DESC, j.id DESC') . " LIMIT 500", $bp);
     // order vs cumulative accepted vs balance for open / partial / reviewed job cards
     foreach ($rows as &$r) {
