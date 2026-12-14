@@ -70,7 +70,7 @@ export function aqlPlan(lot, lv, cr, ma, mi) {
 export const AQL_OPTIONS = [['0', 'Not allowed (0)'], ['0.065', '0.065'], ['0.1', '0.10'], ['0.15', '0.15'], ['0.25', '0.25'], ['0.4', '0.40'], ['0.65', '0.65'], ['1', '1.0'], ['1.5', '1.5'], ['2.5', '2.5'], ['4', '4.0'], ['6.5', '6.5']];
 
 /** compress a camera photo to a JPEG data URL */
-export function compressImage(file, max = 1400, q = 0.72) {
+export function compressImage(file, max = 1800, q = 0.82) {
   return new Promise((res, rej) => {
     const fr = new FileReader(); fr.onerror = rej;
     fr.onload = () => { const img = new Image(); img.onerror = rej; img.onload = () => {

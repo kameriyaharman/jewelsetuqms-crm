@@ -10,6 +10,7 @@ const R_NAVY = '#1b2a4a';
 const R_GOLD = '#c9a227';
 
 function rpt_css(bool $land): string {
+    $GLOBALS['pdf_land'] = $land;
     return '<style>
     @page{margin:' . ($land ? '96px 26px 40px 26px' : '104px 26px 42px 26px') . '}
     body{font-family:"DejaVu Sans",sans-serif;font-size:7.7px;color:#1f2937}
@@ -28,7 +29,7 @@ function rpt_css(bool $land): string {
     .zebra tr:nth-child(even) td{background:#f8fafc}
     .big{font-size:12px;font-weight:bold}
     .ph{border:1px solid #d5dde8;text-align:center;vertical-align:top;padding:4px}
-    .ph img{width:100%;height:' . ($land ? '120px' : '112px') . '}
+    .ph img{display:block;margin:0 auto}
     .phc{background:#e8eef5;font-weight:bold;font-size:7px;padding:3px;text-align:center}
     .empty{color:#9ca3af;font-style:italic}
     .terms td{font-size:6.4px;line-height:1.35;vertical-align:top}
@@ -82,8 +83,13 @@ function item_stats(array $it): array {
 }
 function photo_grid(array $photos, int $cols, string $empty, int $min = 0): string {
     $cells = [];
+    // fit every photo inside its box keeping its own shape (no stretching = no blur), centred
+    $land = !empty($GLOBALS['pdf_land']);
+    $boxW = (int)floor(($land ? 1070 : 741) / $cols) - 12; $boxH = $land ? 185 : 200;
     foreach ($photos as $p) { $f = img_src($p['path']); if (!$f) continue;
-        $cells[] = ['<td class="phc">' . h($p['caption']) . '</td>', '<td class="ph"><img src="' . h($f) . '"></td>']; }
+        $sz = @getimagesize($f); [$iw, $ih] = $sz ? [$sz[0], $sz[1]] : [4, 3];
+        $k = min($boxW / max(1, $iw), $boxH / max(1, $ih)); $w = (int)round($iw * $k); $hh = (int)round($ih * $k);
+        $cells[] = ['<td class="phc">' . h($p['caption']) . '</td>', '<td class="ph" style="height:' . ($boxH + 8) . 'px;vertical-align:middle"><img src="' . h($f) . '" style="width:' . $w . 'px;height:' . $hh . 'px"></td>']; }
     $k = 1; while (count($cells) < $min) $cells[] = ['<td class="phc">' . h($empty) . ' ' . $k++ . '</td>', '<td class="ph empty" style="height:50px"><br>Not captured</td>'];
     if (!$cells) return '<table><tr><td class="c empty" style="padding:8px">No photos captured</td></tr></table>';
     $o = '<table style="table-layout:fixed">';
