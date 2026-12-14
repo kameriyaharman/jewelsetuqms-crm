@@ -10,26 +10,26 @@ function menuFor(role, flags, c) {
       ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
       ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs & Assign', 'clip'], ['schedule', 'QC Schedule', 'cal'],
       ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
-      ['_', 'Reviews / Approvals'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals],
+      ['_', 'Reviews / Approvals'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals], ['gallery', 'Issues Gallery', 'camera'],
       ['_', 'Reports / Dashboards'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
       ['_', 'Admin'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'], ['mapping', 'Client–Vendor Mapping', 'link'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Settings', 'cog']];
     case 'back_office': return [
       ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
       ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['request/new', 'New QC Request', 'plus'], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs', 'clip'], ['schedule', 'QC Schedule', 'cal'],
       ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
-      ['_', 'Reports / Dashboards'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
+      ['_', 'Reports / Dashboards'], ['gallery', 'Issues Gallery', 'camera'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
       ['_', 'Admin'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Masters', 'cog']];
     case 'qc_manager': return [
       ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
       ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox'], ['jobs', 'QC Jobs & Assign', 'clip'], ['schedule', 'QC Schedule', 'cal'],
       ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
-      ['_', 'Reviews / Approvals'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals],
+      ['_', 'Reviews / Approvals'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals], ['gallery', 'Issues Gallery', 'camera'],
       ['_', 'Reports / Dashboards'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
       ['_', 'Admin'], ['vendors', 'Vendors', 'factory'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Masters', 'cog']];
     case 'client': return [['client', 'Dashboard', 'grid'], ['requests', 'QC Requests', 'inbox'], ...(flags.enable_client_qc_request ? [['request/new', 'Request QC', 'plus'], ['import', 'Bulk SKU Upload (Excel)', 'upload']] : []),
-      ['vendors', 'My Vendors', 'factory'], ['schedule', 'QC Schedule', 'cal'], ['approvals', 'Approvals', 'check', c.approvals], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals & Instructions', 'book']];
+      ['vendors', 'My Vendors', 'factory'], ['schedule', 'QC Schedule', 'cal'], ['approvals', 'Approvals', 'check', c.approvals], ['gallery', 'Issues Gallery', 'camera'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals & Instructions', 'book']];
     case 'vendor': return [['vendor', 'Dashboard', 'grid'], ...(flags.enable_vendor_qc_request ? [['request/new', 'New QC Request', 'plus'], ['import', 'Bulk Excel Request', 'upload']] : []),
-      ['requests', 'My QC Requests', 'inbox'], ['schedule', 'Schedule', 'cal'], ['approvals', 'Hold Approvals', 'check', c.approvals], ['reports', 'Reports', 'file'], ['manuals', 'QC Manuals & Instructions', 'book'], ['profile', 'Profile', 'user']];
+      ['requests', 'My QC Requests', 'inbox'], ['schedule', 'Schedule', 'cal'], ['approvals', 'Hold Approvals', 'check', c.approvals], ['gallery', 'Issues Gallery', 'camera'], ['reports', 'Reports', 'file'], ['manuals', 'QC Manuals & Instructions', 'book'], ['profile', 'Profile', 'user']];
     default: return [];
   }
 }

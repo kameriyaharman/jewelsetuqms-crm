@@ -96,7 +96,8 @@ function db_migrate(): void {
     if ($ver === 14) { db_migrate_v15(); return; }
     if ($ver === 15) { db_migrate_v16(); return; }
     if ($ver === 16) { db_migrate_v17(); return; }
-    if ($ver >= 17) return;
+    if ($ver === 17) { db_migrate_v18(); return; }
+    if ($ver >= 18) return;
     if ($ver === 11) { db_migrate_v12(); return; }
     if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
@@ -309,4 +310,11 @@ function db_migrate_v17(): void {
     db()->exec("CREATE TABLE IF NOT EXISTS po_docs (id $pk, client_id INT NOT NULL, vendor_id INT NULL, po_no VARCHAR(60) NOT NULL, path VARCHAR(255) NULL, name VARCHAR(255) NULL, note TEXT NULL, created_by INT NULL, created_at $DT NULL)$engine");
     try { db()->exec(is_sqlite() ? 'CREATE INDEX IF NOT EXISTS ix_po_docs ON po_docs(client_id, po_no)' : 'CREATE INDEX ix_po_docs ON po_docs(client_id, po_no)'); } catch (Throwable $e) {}
     set_setting('schema_version', '17');
+    db_migrate_v18();
+}
+/** v18 — Issues / defect gallery: category, severity, who may see it, pin (keep), gallery archive. */
+function db_migrate_v18(): void {
+    foreach (['category VARCHAR(120) NULL', 'severity VARCHAR(20) NULL', "visibility VARCHAR(12) DEFAULT 'ALL'", 'pinned INT DEFAULT 0', 'archived INT DEFAULT 0'] as $c) { try { db()->exec("ALTER TABLE item_photos ADD COLUMN $c"); } catch (Throwable $e) {} }
+    try { db()->exec(is_sqlite() ? 'CREATE INDEX IF NOT EXISTS ix_item_photos_kind ON item_photos(kind, created_at)' : 'CREATE INDEX ix_item_photos_kind ON item_photos(kind, created_at)'); } catch (Throwable $e) {}
+    set_setting('schema_version', '18');
 }

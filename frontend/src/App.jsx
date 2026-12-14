@@ -29,6 +29,7 @@ import { AppHome, AppJob, AppVendor, AppHistory, AppAlerts, AppProfile } from '.
 import AppInspect from './pages/AppInspect';
 import MyTasks, { AppTask, AppTasks, TeamTasks } from './pages/Tasks';
 import Chat, { AppChat } from './pages/Chat';
+import Gallery from './pages/Gallery';
 import { useParams } from 'react-router-dom';
 const ToApp = ({ k }) => { const { id } = useParams(); return <Navigate to={`/app/${k}/${id}`} replace />; };
 import AppNewJob from './pages/AppNewJob';
@@ -71,6 +72,7 @@ export default function App() {
     <Route element={role === 'inspector' ? <Navigate to="/app" replace /> : <Shell />}>
       <Route path="/tasks" element={G(INT, <MyTasks />)} />
       <Route path="/tasks/:id" element={G(INT, <MyTasks />)} />
+      <Route path="/gallery" element={G(['super_admin', 'back_office', 'qc_manager', 'client', 'vendor'], <Gallery />)} />
       <Route path="/team-tasks" element={G(INT, <TeamTasks />)} />
       <Route path="/team-tasks/:id" element={G(INT, <TeamTasks />)} />
       <Route path="/chat" element={G(INT, <Chat />)} />
