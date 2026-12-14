@@ -4,6 +4,7 @@ import { useSite, T, media, plain } from '../site';
 import { Icon } from '../icons';
 import { CtaBand } from '../components';
 
+const FOUNDER_IMG = (import.meta.env.BASE_URL || '/') + 'img/founder-sanket.jpg';
 const initials = (n) => plain(n).split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
 /* Founder page — portrait, story, career journey, credentials, mission. All fields: Admin → Website content → About Founder page. */
@@ -15,7 +16,8 @@ export default function About() {
     <section className="fx-hero">
       <div className="wrap">
         <div className="fx-portrait" data-reveal>
-          {A.photo ? <img src={media(A.photo)} alt={name} />
+          {/* founder portrait: the photo uploaded in Admin wins, else the default portrait shipped with the site */}
+          {(A.photo || FOUNDER_IMG) ? <img src={A.photo ? media(A.photo) : FOUNDER_IMG} alt={name} width="960" height="1200" />
             : <div className="mono"><img src={(import.meta.env.BASE_URL || '/') + 'img/mark-t.png'} alt="" /><b>{initials(A.name)}</b><small>{name}</small></div>}
           {A.badge && <div className="yb">{A.badge}</div>}
         </div>

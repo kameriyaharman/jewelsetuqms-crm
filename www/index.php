@@ -73,7 +73,7 @@ if ($path === '/' || $path === '') {
              $svc('Supplier & Factory Quality Audits', 'Technical capability assessments, RCA, CAPA, SOP engineering and BIS / RJC compliance readiness.'),
              $svc('Monthly QMS Retainers & Defect Reduction', 'On-site quality systems, Job Master Cards and QC team calibration; casting defects reduced from >40% to under 5%.'),
              $svc('Jewelsetu Q-TRACK Portal', 'Cloud QC management with GPS inspector check-in/out, bulk SKU job cards, hold-for-approval workflows and photo-backed reports.')]]],
-        ['@type' => 'Person', '@id' => "$site/#founder", 'name' => 'Sanket Shrivastava', 'jobTitle' => 'Founder & Principal Consultant', 'worksFor' => ['@id' => "$site/#organization"],
+        ['@type' => 'Person', '@id' => "$site/#founder", 'name' => 'Sanket Shrivastava', 'image' => "$site/img/founder-sanket.jpg", 'jobTitle' => 'Founder & Principal Consultant', 'worksFor' => ['@id' => "$site/#organization"],
          'description' => '20+ years of jewellery quality leadership — former India QC Head at Juwelo TV (Germany), QA Manager at Melorra and 13 years at GemsTV UK (Gemporia).',
          'hasCredential' => ['Lean Six Sigma Black Belt & Green Belt (Otifas Institute)', 'GIA Diamond Graduate', 'GJSCI Certified Assessor', 'TQM Certified'],
          'knowsAbout' => ['Jewellery Quality Assurance', 'Lean Six Sigma', 'Diamond Grading', 'AQL Sampling']],
@@ -91,7 +91,7 @@ switch (true) {
         $lead = $desc = 'Field notes on jewellery quality: AQL sampling, casting defects, diamond & gemstone grading and export compliance from JEWELSETU auditors.'; break;
     case $path === '/about':
         $title = $plain($C['about']['name']) . ' — Founder & Principal Consultant' . $suffix; $h1 = $plain($C['about']['name']); $lead = $desc = $C['about']['bio'];
-        if ($C['about']['photo']) $img = site_media_url($C['about']['photo']); $type = 'profile'; break;
+        $img = $C['about']['photo'] ? site_media_url($C['about']['photo']) : $origin . $root . '/img/founder-sanket.jpg'; $type = 'profile'; break;
     case $path === '/resources':
         $title = 'Quality Manuals, AQL Charts & Sample QC Report — PDF Downloads' . $suffix; $h1 = $plain($C['resources']['title']); $lead = $desc = $C['resources']['intro'];
         $extraLd = ['@context' => 'https://schema.org', '@type' => 'CollectionPage', 'name' => $h1, 'description' => $desc]; break;
