@@ -106,10 +106,10 @@ export default function AppInspect() {
       const vn = (() => { try { return JSON.parse(sessionStorage.getItem('vnext') || 'null'); } catch { return null; } })();
       if (vn && vn.ids.includes(+it.id)) { const rest = vn.ids.filter((x) => x !== +it.id); sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest }));
         const k = vn.ids.indexOf(+it.id); const nx = vn.ids.slice(k + 1).concat(vn.ids.slice(0, k))[0];
-        if (nx) toast(`Next matching SKU${vn.q ? ' for “' + vn.q + '”' : ''}`); if (nx) sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest, last: nx })); nav(nx ? '/app/inspect/' + nx : vn.back); return; }
+        setBusy(false); if (nx) toast(`Next matching SKU${vn.q ? ' for “' + vn.q + '”' : ''}`); if (nx) sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest, last: nx })); nav(nx ? '/app/inspect/' + nx : vn.back); return; }
       nav(r.next ? '/app/inspect/' + r.next : '/app/job/' + job.id); }
     catch (e) { toast(e.message, 'err'); }
-    setBusy(false);
+    finally { setBusy(false); }
   };
   const doHold = async () => {
     if (!hf.reason.trim()) { toast('Write what needs approval', 'err'); return; }

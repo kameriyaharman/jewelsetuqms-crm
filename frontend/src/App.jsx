@@ -27,6 +27,8 @@ import { ClientDash, VendorDash } from './pages/PortalDash';
 import { Notifications, Profile } from './pages/Account';
 import { AppHome, AppJob, AppVendor, AppHistory, AppAlerts, AppProfile } from './pages/Inspector';
 import AppInspect from './pages/AppInspect';
+// a fresh inspection screen for every SKU — after "submit → next design" nothing (busy flag, step, photos) carries over from the previous one
+const InspectKeyed = () => { const { id } = useParams(); return <AppInspect key={id} />; };
 import MyTasks, { AppTask, AppTasks, TeamTasks } from './pages/Tasks';
 import Chat, { AppChat } from './pages/Chat';
 import Gallery from './pages/Gallery';
@@ -54,7 +56,7 @@ export default function App() {
       <Route path="/app" element={<AppHome />} />
       <Route path="/app/job/:id" element={<AppJob />} />
       <Route path="/app/vendor/:v/:c" element={<AppVendor />} />
-      <Route path="/app/inspect/:id" element={<AppInspect />} />
+      <Route path="/app/inspect/:id" element={<InspectKeyed />} />
       <Route path="/app/new" element={<AppNewJob />} />
       <Route path="/app/job/:id/add" element={<AppNewJob />} />
       <Route path="/app/history" element={<AppHistory />} />
@@ -66,7 +68,7 @@ export default function App() {
       <Route path="/app/chat/:id" element={<AppChat />} />
     </Route>
     <Route element={G(['super_admin'], <EShell />)}>
-      <Route path="/edit/:id" element={<AppInspect />} />
+      <Route path="/edit/:id" element={<InspectKeyed />} />
     </Route>
     {role === 'inspector' && <><Route path="/tasks/:id" element={<ToApp k="tasks" />} /><Route path="/chat/:id" element={<ToApp k="chat" />} /><Route path="/tasks" element={<Navigate to="/app/tasks" replace />} /><Route path="/chat" element={<Navigate to="/app/chat" replace />} /></>}
     <Route element={role === 'inspector' ? <Navigate to="/app" replace /> : <Shell />}>
