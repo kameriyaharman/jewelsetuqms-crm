@@ -79,11 +79,12 @@ export default function AppInspect() {
     catch (e) { toast(e.message, 'err'); return false; }
   };
   const go = (n) => { if (n >= 1 && n <= 9) { setStep(n); window.scrollTo(0, 0); } };
+  // START QC opens the form at once; the GPS stamp is fetched in the background (a recent fix is reused) and saved when it arrives
   const start = () => {
-    const done = (gps) => { set('gps', gps); set('started', true); inspectSend({ action: 'start', item_id: it.id, gps }); };
     const t = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    if (D.gps && navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => done(`${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)} · ${t()}`), () => done('location denied · ' + t()), { timeout: 8000 });
-    else done('');
+    set('started', true); inspectSend({ action: 'start', item_id: it.id, gps: '' });
+    if (D.gps && navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => { const g = `${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)} · ${t()}`; set('gps', g); inspectSend({ action: 'start', item_id: it.id, gps: g }); },
+      () => { const g = 'location denied · ' + t(); set('gps', g); inspectSend({ action: 'start', item_id: it.id, gps: g }); }, { timeout: 15000, maximumAge: 300000, enableHighAccuracy: false });
   };
   const addPhotos = async (files) => {
     for (const f of files) {
