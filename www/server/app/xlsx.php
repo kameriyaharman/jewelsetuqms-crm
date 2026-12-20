@@ -45,14 +45,16 @@ function xlsx_read_full(string $file): array {
     $xml = $z->getFromName($sheet);
     if ($xml === false) { $z->close(); throw new RuntimeException('Worksheet not found'); }
     $sx = simplexml_load_string($xml);
-    $rows = [];
+    $rows = []; $vmCells = []; $ht = [];
+    $defH = (float)($sx->sheetFormatPr['defaultRowHeight'] ?? 15) ?: 15;
     foreach ($sx->sheetData->row as $row) {
-        $r = []; $rn = (int)$row['r'];
+        $r = []; $rn = (int)$row['r']; if ($rn && isset($row['ht'])) $ht[$rn] = (float)$row['ht'];
         foreach ($row->c as $c) {
             $ref = (string)$c['r']; preg_match('/^([A-Z]+)(\d+)/', $ref, $m); $col = 0;
             foreach (str_split($m[1]) as $ch) $col = $col * 26 + (ord($ch) - 64);
             if (!$rn) $rn = (int)$m[2];
             $t = (string)$c['t']; $v = isset($c->v) ? (string)$c->v : '';
+            if (isset($c['vm'])) { $vmCells[] = ['row' => $rn ?: (int)$m[2], 'col' => $col - 1, 'vm' => (int)$c['vm']]; if ($t === 'e') $v = ''; }   // picture placed IN the cell (Excel 365)
             if ($t === 's') $v = $ss[(int)$v] ?? '';
             elseif ($t === 'inlineStr') $v = (string)($c->is->t ?? '');
             if ($col <= 200) $r[$col - 1] = trim($v);
@@ -60,7 +62,19 @@ function xlsx_read_full(string $file): array {
         if ($r && array_filter($r, fn($x) => $x !== '')) { $max = max(array_keys($r)); $line = []; for ($k = 0; $k <= $max; $k++) $line[] = $r[$k] ?? ''; $rows[$rn] = $line; }
     }
     // pictures: sheet -> drawing -> anchors -> media
-    $images = [];
+    $images = []; $skipped = [];
+    // vertical position in points → which row the picture's centre falls in (so a photo that starts a little above / below still lands on its own row)
+    $rowTop = function (int $r) use ($ht, $defH) { $y = 0.0; for ($i = 1; $i < $r; $i++) $y += $ht[$i] ?? $defH; return $y; };
+    $rowAt = function (float $y) use ($ht, $defH) { $r = 1; $acc = 0.0; while ($r < 100000) { $h = $ht[$r] ?? $defH; if ($acc + $h > $y) return $r; $acc += $h; $r++; } return $r; };
+    $toImg = function (string $data, string $ext) use (&$skipped) {
+        $ext = strtolower($ext); if ($ext === 'jpeg') $ext = 'jpg';
+        // trust the bytes over the file name (some tools save PNG / JPEG data under another extension)
+        if (str_starts_with($data, "\x89PNG")) $ext = 'png'; elseif (str_starts_with($data, "\xFF\xD8")) $ext = 'jpg'; elseif (str_starts_with($data, 'GIF8')) $ext = 'gif'; elseif (str_starts_with($data, 'RIFF') && substr($data, 8, 4) === 'WEBP') $ext = 'webp'; elseif (str_starts_with($data, 'BM')) $ext = 'bmp';
+        if ($ext === 'bmp' && function_exists('imagecreatefrombmp')) { $tmp = tempnam(sys_get_temp_dir(), 'bmp'); file_put_contents($tmp, $data);
+            if ($gd = @imagecreatefrombmp($tmp)) { ob_start(); imagepng($gd); $data = ob_get_clean(); $ext = 'png'; } @unlink($tmp); }
+        if (!in_array($ext, ['jpg', 'png', 'webp', 'gif'], true)) { $skipped[] = $ext; return null; }
+        return [$data, $ext];
+    };
     foreach (xlsx_rels($z, $sheet) as $rel) {
         if ($rel['type'] !== 'drawing' || ($dx = $z->getFromName($rel['target'])) === false) continue;
         $drels = xlsx_rels($z, $rel['target']);
@@ -72,14 +86,34 @@ function xlsx_read_full(string $file): array {
             $ax = $anchor->asXML();
             if (!preg_match('/r:embed="([^"]+)"/', $ax, $m) || empty($drels[$m[1]])) continue;
             $media = $drels[$m[1]]['target']; $data = $z->getFromName($media); if ($data === false) continue;
-            $ext = strtolower(pathinfo($media, PATHINFO_EXTENSION)); if ($ext === 'jpeg') $ext = 'jpg';
-            if (!in_array($ext, ['jpg', 'png', 'webp', 'gif'], true)) continue;
-            $r1 = (int)$from->children($xdr)->row + 1;
-            $images[] = ['row' => $r1, 'row2' => $to ? (int)$to->children($xdr)->row + 1 : $r1, 'col' => (int)$from->children($xdr)->col, 'ext' => $ext, 'data' => $data];
+            if (!($cv = $toImg($data, pathinfo($media, PATHINFO_EXTENSION)))) continue; [$data, $ext] = $cv;
+            $F = $from->children($xdr); $r1 = (int)$F->row + 1; $r2 = $to ? (int)$to->children($xdr)->row + 1 : $r1;
+            $y1 = $rowTop($r1) + (int)$F->rowOff / 12700;
+            if ($to) { $T = $to->children($xdr); $y2 = $rowTop($r2) + (int)$T->rowOff / 12700; }
+            else { $ext2 = $anchor->children($xdr)->ext; $cy = $ext2 ? (int)($ext2->attributes()['cy'] ?? 0) : 0; $y2 = $y1 + ($cy ? $cy / 12700 : 40); }
+            $images[] = ['row' => $r1, 'row2' => $r2, 'center' => $rowAt(($y1 + $y2) / 2), 'col' => (int)$F->col, 'ext' => $ext, 'data' => $data];
+        }
+    }
+    // pictures placed in cells (Excel 365 "Place in Cell"): cell vm → metadata → rich value → image relation → media
+    if ($vmCells && ($rv = $z->getFromName('xl/richData/rdrichvalue.xml')) !== false) {
+        $rels = []; if (($rx = $z->getFromName('xl/richData/richValueRel.xml')) !== false) { $rrels = xlsx_rels($z, 'xl/richData/richValueRel.xml');
+            if (preg_match_all('/<rel\b[^>]*r:id="([^"]+)"/', $rx, $mm)) foreach ($mm[1] as $i => $rid) $rels[$i] = $rrels[$rid]['target'] ?? null; }
+        $keyPos = []; if (($st = $z->getFromName('xl/richData/rdrichvaluestructure.xml')) !== false && preg_match_all('/<s\b[^>]*>(.*?)<\/s>/s', $st, $ss2))
+            foreach ($ss2[1] as $si => $body) { preg_match_all('/<k\b[^>]*n="([^"]+)"/', $body, $kk); $keyPos[$si] = array_search('_rvRel:LocalImageIdentifier', $kk[1], true); }
+        $vals = []; if (preg_match_all('/<rv\b[^>]*s="(\d+)"[^>]*>(.*?)<\/rv>/s', $rv, $rr)) foreach ($rr[2] as $i => $body) { preg_match_all('/<v\b[^>]*>(.*?)<\/v>/s', $body, $vv); $p = $keyPos[(int)$rr[1][$i]] ?? 0; $vals[$i] = (int)($vv[1][$p === false ? 0 : $p] ?? -1); }
+        $vmToRv = []; if (($md = $z->getFromName('xl/metadata.xml')) !== false) {
+            $fut = []; if (preg_match('/<futureMetadata\b[^>]*name="XLRICHVALUE"[^>]*>(.*?)<\/futureMetadata>/s', $md, $fm) && preg_match_all('/<xlrd:rvb\b[^>]*i="(\d+)"/', $fm[1], $fi)) $fut = array_map('intval', $fi[1]);
+            if (preg_match('/<valueMetadata\b[^>]*>(.*?)<\/valueMetadata>/s', $md, $vmd) && preg_match_all('/<bk>\s*<rc\b[^>]*v="(\d+)"/', $vmd[1], $bk)) foreach ($bk[1] as $i => $v) $vmToRv[$i + 1] = $fut[(int)$v] ?? (int)$v;
+        }
+        foreach ($vmCells as $cv) {
+            $ri = $vmToRv[$cv['vm']] ?? ($cv['vm'] - 1); $relI = $vals[$ri] ?? null; $media = $relI !== null ? ($rels[$relI] ?? null) : null;
+            if (!$media || ($data = $z->getFromName($media)) === false) continue;
+            if (!($c2 = $toImg($data, pathinfo($media, PATHINFO_EXTENSION)))) continue;
+            $images[] = ['row' => $cv['row'], 'row2' => $cv['row'], 'center' => $cv['row'], 'col' => $cv['col'], 'ext' => $c2[1], 'data' => $c2[0], 'incell' => true];
         }
     }
     $z->close();
-    return ['rows' => $rows, 'images' => $images];
+    return ['rows' => $rows, 'images' => $images, 'skipped_images' => array_count_values($skipped)];
 }
 function xlsx_read(string $file): array { return array_values(xlsx_read_full($file)['rows']); }
 function csv_read(string $file): array {

@@ -48,7 +48,8 @@ export default function Import() {
               <input type="text" value={poNote} onChange={(e) => setPoNote(e.target.value)} placeholder="Extra QC note (optional)" /></div>}
             <button className="btn pri block" disabled={up}>{up ? 'Reading…' : 'Upload & validate'}</button>
           </form>
-          {imp && <div className="note rose mt">📄 <b>{imp.file}</b><br />{rows.length} {imp.format === 'techsheet' ? 'designs (tech sheet)' : 'rows'} · {imp.images || 0} product images · {Math.round(imp.size / 1024)} KB</div>}
+          {imp && <div className="note rose mt">📄 <b>{imp.file}</b><br />{rows.length} {imp.format === 'techsheet' ? 'designs (tech sheet)' : 'rows'} · {imp.images || 0} product images · {Math.round(imp.size / 1024)} KB
+            {imp.img_rows_missing > 0 && <><br /><small>⚠ {imp.img_rows_missing} row(s) without a picture{Object.keys(imp.skipped_images || {}).length ? ` — ${Object.entries(imp.skipped_images).map(([k, n]) => `${n} picture(s) in .${k} format can't be read (save them as JPG / PNG)`).join(', ')}` : ' — check the picture sits inside that row in Excel'}. You can add it later with Edit design.</small></>}</div>}
           <div className="hr" />
           <p className="muted" style={{ fontSize: 12.5 }}><b>Two formats:</b> (1) our template, one row per SKU — paste the product picture in the <b>Image</b> cell of that row; (2) the client's design tech sheet (Design · Image · Metal · Gross · Diamond … · Qty · Comments) — every design block is read with its picture, stones and comments.<br /><b>Template columns:</b> {d.columns.join(', ')}.<br /><b>Checks:</b> client–vendor mapping, Ready ≤ Order, duplicate PO + SKU (in file and already in system), scope format (Bulk 100% · AQL-1.5 · Sample · Defined 50).</p>
           <a className="btn block" href={apiUrl('import/template')}><Icon n="download" /> Download Excel template</a>

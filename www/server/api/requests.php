@@ -377,7 +377,8 @@ api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor', 'client'],
         if ($ext === 'csv') { $book = ['rows' => [], 'images' => []]; foreach (csv_read($f['tmp_name']) as $i => $r) $book['rows'][$i + 1] = $r; }
         else $book = xlsx_read_full($f['tmp_name']);
     } catch (Throwable $e) { fail('Could not read file: ' . $e->getMessage() . ' (use .xlsx or .csv)'); }
-    $all = $book['rows']; $images = $book['images'];
+    $all = $book['rows']; $images = $book['images']; $imgUsed = []; $rowSet = array_flip(array_keys($all));
+    $own = fn($x, $rn) => !isset($x['center']) || $x['center'] === $rn || !isset($rowSet[$x['center']]);   // don't take a picture that clearly belongs to another filled row
     if (count($all) < 2) fail('The file has no data rows.');
     $norm = fn($x) => strtolower(preg_replace('/[^a-z]/i', '', (string)$x));
     // header = first row (within the first 15) that names a SKU / design column
@@ -447,8 +448,9 @@ api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor', 'client'],
             $sc = parse_scope($g('scope')) ?? $scDefault ?? ['scope' => 'BULK', 'bulk_mode' => '100', 'aql_major' => 2.5, 'defined_qty' => 0, 'label' => 'Bulk 100%'];
             if ($g('scope') === '' && !$scDefault) $w[] = 'Scope blank → Bulk 100%';
             if ($g('spec') === '') $w[] = 'Spec file missing';
-            $im = null; foreach ($images as $x) if ($x['row'] === $rn) { $im = $x; break; }
-            if (!$im) foreach ($images as $x) if ($x['row'] < $rn && $x['row2'] >= $rn) { $im = $x; break; }
+            // the picture whose centre sits on this row; else one that starts on it; else one that spans it — each picture used once
+            $im = null; foreach ([fn($x) => ($x['center'] ?? $x['row']) === $rn, fn($x) => $x['row'] === $rn && $own($x, $rn), fn($x) => $x['row'] < $rn && $x['row2'] >= $rn && $own($x, $rn)] as $test) {
+                foreach ($images as $ii => $x) if (empty($imgUsed[$ii]) && $test($x)) { $im = $x; $imgUsed[$ii] = true; break 2; } }
             $img = $im ? import_img_save($im) : null; if ($img) $nimg++;
             $x = ['sku' => $sku];
             $e = $check($x, $v, $po, $sc, $oq, $rq, $w);
@@ -463,7 +465,7 @@ api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor', 'client'],
     // optional PO-wise vendor spec sheet / PO copy — linked to client + vendor + PO when the jobs are created
     $poDocs = []; if (is_internal()) foreach (files_array('po_files') as $pf) if ($sv = save_upload($pf, 'podocs', PO_DOC_EXT)) $poDocs[] = $sv;
     $_SESSION['import'] = ['po_docs' => $poDocs, 'po_note' => is_internal() ? trim((string)in_('po_note')) : '', 'client_id' => $cid, 'client' => $client['code'], 'file' => $f['name'], 'size' => $f['size'], 'rows' => $rows, 'path' => $saved['path'] ?? null,
-        'format' => $tech ? 'techsheet' : 'table', 'images' => $nimg];
+        'format' => $tech ? 'techsheet' : 'table', 'images' => $nimg, 'skipped_images' => $book['skipped_images'] ?? [], 'img_rows_missing' => count(array_filter($rows, fn($r) => empty($r['img'])))];
     return ['ok' => true, 'import' => $_SESSION['import']];
 });
 const IMPORT_HARD_ERRORS = ['Select vendor', 'Unknown vendor', 'PO missing', 'SKU missing', 'Ready qty missing'];
