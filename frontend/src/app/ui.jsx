@@ -137,12 +137,13 @@ export function Multi({ value = [], onChange, options, size = 5 }) {
 
 /** Product picture thumbnail; click opens it large. `src` is an upload path from the API (img field). */
 export function Thumb({ src, size = 44, alt = '', style }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false); const [bad, setBad] = useState(null);
   const box = { width: size, height: size, ...style };
+  if (bad === src && src) return <span className="thumb none" style={box} title="Image file not found on server — re-upload it from Edit design"><img src={import.meta.env.BASE_URL + 'img/mark-t.png'} alt="" style={{ width: '60%', height: '60%', objectFit: 'contain', opacity: 0.45 }} /></span>;
   if (!src) return <span className="thumb none" style={box} title="No product image"><img src={import.meta.env.BASE_URL + 'img/mark-t.png'} alt="JEWELSETU" style={{ width: '68%', height: '68%', objectFit: 'contain', opacity: 0.85 }} /></span>;
   const u = fileUrl(src);
   return <>
-    <img className="thumb" src={u} alt={alt} loading="lazy" style={box} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }} />
+    <img className="thumb" src={u} alt={alt} loading="lazy" style={box} onError={() => setBad(src)} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }} />
     {open && <div className="lightbox" onClick={() => setOpen(false)}><img src={u} alt={alt} /><span>{alt}</span></div>}
   </>;
 }

@@ -182,7 +182,7 @@ function can_see_job(array $job): bool {
     return match ($u['role']) {
         'client' => (int)$job['client_id'] === (int)$u['client_id'],
         'vendor' => (int)$job['vendor_id'] === (int)$u['vendor_id'],
-        'inspector' => (int)$job['inspector_id'] === (int)$u['id'],
+        'inspector' => (int)$job['inspector_id'] === (int)$u['id'] || (int)($job['inspector2_id'] ?? 0) === (int)$u['id'],
         default => true,
     };
 }

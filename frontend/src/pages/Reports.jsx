@@ -1,4 +1,5 @@
 import { DailySummaryButton } from './DailySummary';
+import { DataExportButton } from './DataExport';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Page } from '../app/Layout';
@@ -15,7 +16,7 @@ export default function Reports() {
   const [vis, setVis] = useState({ vendor: '', client: '', date: today() });
   const toggle = (id) => setPick((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: typeof v === 'object' ? v.target.value : v }));
-  return <Page title="Reports" sub="Search and filter every report by client, vendor, inspector, result and date — view, download or re-email" actions={['super_admin', 'back_office', 'qc_manager'].includes(me?.user?.role) && <DailySummaryButton />}>
+  return <Page title="Reports" sub="Search and filter every report by client, vendor, inspector, result and date — view, download or re-email" actions={['super_admin', 'back_office', 'qc_manager'].includes(me?.user?.role) && <><DataExportButton /> <DailySummaryButton /></>}>
     <Loader q={q}>{(d) => { const s = d.stats; return <>
       <div className="card multirep"><div className="card-h"><h2>📑 Multi-design report</h2>
         <span className="seg">{[['A', 'A · PO-wise'], ['B', 'B · Choose designs'], ['C', 'C · Vendor + date visit']].map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}</span></div>

@@ -98,7 +98,11 @@ api('GET', 'file', R_ALL, function () {
     if (!is_file($full)) fail('Not found', 404);
     $job = one('SELECT j.* FROM attachments a JOIN qc_jobs j ON j.id=a.job_id WHERE a.path=?', [$p])
         ?? one('SELECT j.* FROM item_photos ph JOIN qc_items i ON i.id=ph.item_id JOIN qc_jobs j ON j.id=i.job_id WHERE ph.path=?', [$p]);
-    if ($job && !can_see_job($job)) fail('Forbidden', 403);
+    if ($job && !can_see_job($job)) {
+        $alt = array_merge(all('SELECT DISTINCT j.* FROM item_photos ph JOIN qc_items i ON i.id=ph.item_id JOIN qc_jobs j ON j.id=i.job_id WHERE ph.path=? LIMIT 50', [$p]), all('SELECT DISTINCT j.* FROM attachments a JOIN qc_jobs j ON j.id=a.job_id WHERE a.path=? LIMIT 50', [$p]));
+        $vis = null; foreach ($alt as $aj) if (can_see_job($aj)) { $vis = $aj; break; }
+        if (!$vis) fail('Forbidden', 403); $job = $vis;
+    }
     $mine = str_starts_with($p, 'imports/img/') && in_array($p, array_column($_SESSION['import']['rows'] ?? [], 'img'), true);
     $man = null;
     if (str_starts_with($p, 'manuals/')) { [$w, $mp] = manual_scope_sql(); $man = one("SELECT m.file_name FROM manuals m WHERE m.path=? AND $w", array_merge([$p], $mp)); if (!$man) fail('Forbidden', 403); }

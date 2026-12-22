@@ -7,6 +7,7 @@ import { Badge, Empty, Icon, InspSt, Loader, Modal, Sel, useAction, useApi, useF
 import { LV, Lv } from './Tasks';
 import { PoDocsTrigger } from './PoDocs';
 import { BulkDone } from './Proxy';
+import { DataExportButton } from './DataExport';
 import { fdate, num, today } from '../app/util';
 
 const TABS = [['ALL', 'All'], ['UNASSIGNED', 'Unassigned'], ['ASSIGNED', 'Assigned'], ['IN_PROGRESS', 'In progress'], ['REVIEW', 'Review'], ['OPEN', 'Open / partial QC'], ['CLOSED', 'Complete / closed']];
@@ -36,7 +37,7 @@ export default function Jobs() {
   let sel = Number(sp.get('id')) || null;
   if (!sel && q.data) { const u = q.data.rows.find((r) => !r.inspector_id && ['SCHEDULED', 'REQUESTED'].includes(r.status)); sel = u?.id || null; }
   const selRow = q.data?.rows.find((r) => r.id === sel);
-  return <Page title="QC Jobs" sub="All jobs by status; assign or reassign an inspector with availability and notifications" actions={<Link className="btn" to="/schedule"><Icon n="cal" /> Week schedule</Link>}>
+  return <Page title="QC Jobs" sub="All jobs by status; assign or reassign an inspector with availability and notifications" actions={<>{['super_admin', 'back_office', 'qc_manager'].includes(me.user.role) && <DataExportButton />} <Link className="btn" to="/schedule"><Icon n="cal" /> Week schedule</Link></>}>
     <Loader q={q}>{(d) => <div className={'grid ' + (canAssign && selRow && OPEN.includes(selRow.status) ? 'g-82' : '')}>
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}><div className="tabs" style={{ flex: 1 }}>{TABS.map(([k, l]) => <a key={k} href="#" className={f === k ? 'on' : ''} onClick={(e) => { e.preventDefault(); setSp({ f: k }); }}>{l} <b>{d.counts[k] || 0}</b></a>)}</div>
