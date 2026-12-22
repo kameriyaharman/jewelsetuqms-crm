@@ -298,6 +298,17 @@ function import_img_save(array $img): ?string {
     $name = date('Ymd_His') . '_' . bin2hex(random_bytes(5)) . '.' . $img['ext'];
     return @file_put_contents("$dir/$name", $img['data']) ? "imports/img/$name" : null;
 }
+/** Picture given as a web link in the Image column (or =IMAGE("…")): download it. Google Drive share links are converted. */
+function import_img_url(string $url): ?array {
+    static $n = 0; if (++$n > 400 || !preg_match('#^https?://#i', $url) || !function_exists('curl_init')) return null;
+    if (preg_match('#drive\.google\.com/(?:file/d/|open\?id=|uc\?.*id=)([\w-]+)#', $url, $g)) $url = 'https://drive.google.com/uc?export=download&id=' . $g[1];
+    $ch = curl_init($url); curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 12,
+        CURLOPT_USERAGENT => 'Mozilla/5.0 JEWELSETU-QTRACK', CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS]);
+    $data = curl_exec($ch); curl_close($ch);
+    if (!is_string($data) || strlen($data) < 100 || strlen($data) > 12 * 1048576) return null;
+    $ext = str_starts_with($data, "\x89PNG") ? 'png' : (str_starts_with($data, "\xFF\xD8") ? 'jpg' : (str_starts_with($data, 'GIF8') ? 'gif' : (str_starts_with($data, 'RIFF') && substr($data, 8, 4) === 'WEBP' ? 'webp' : null)));
+    return $ext ? ['ext' => $ext, 'data' => $data] : null;
+}
 /** Product category from words in the sheet or the SKU prefix. */
 function guess_product(string $sku, array $words): string {
     $cats = ['bracelet' => 'Bracelet', 'bangle' => 'Bangle', 'pendant' => 'Pendant', 'earring' => 'Earring', 'ring' => 'Ring', 'necklace' => 'Necklace',
@@ -451,6 +462,7 @@ api('POST', 'import/upload', ['super_admin', 'back_office', 'vendor', 'client'],
             // the picture whose centre sits on this row; else one that starts on it; else one that spans it — each picture used once
             $im = null; foreach ([fn($x) => ($x['center'] ?? $x['row']) === $rn, fn($x) => $x['row'] === $rn && $own($x, $rn), fn($x) => $x['row'] < $rn && $x['row2'] >= $rn && $own($x, $rn)] as $test) {
                 foreach ($images as $ii => $x) if (empty($imgUsed[$ii]) && $test($x)) { $im = $x; $imgUsed[$ii] = true; break 2; } }
+            if (!$im && preg_match('#^https?://\S+$#i', $g('image'))) { $im = import_img_url($g('image')); if (!$im) $w[] = 'Image link could not be downloaded'; }
             $img = $im ? import_img_save($im) : null; if ($img) $nimg++;
             $x = ['sku' => $sku];
             $e = $check($x, $v, $po, $sc, $oq, $rq, $w);

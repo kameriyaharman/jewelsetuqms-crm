@@ -45,7 +45,7 @@ function xlsx_read_full(string $file): array {
     $xml = $z->getFromName($sheet);
     if ($xml === false) { $z->close(); throw new RuntimeException('Worksheet not found'); }
     $sx = simplexml_load_string($xml);
-    $rows = []; $vmCells = []; $ht = [];
+    $rows = []; $vmCells = []; $dispCells = []; $ht = [];
     $defH = (float)($sx->sheetFormatPr['defaultRowHeight'] ?? 15) ?: 15;
     foreach ($sx->sheetData->row as $row) {
         $r = []; $rn = (int)$row['r']; if ($rn && isset($row['ht'])) $ht[$rn] = (float)$row['ht'];
@@ -54,6 +54,9 @@ function xlsx_read_full(string $file): array {
             foreach (str_split($m[1]) as $ch) $col = $col * 26 + (ord($ch) - 64);
             if (!$rn) $rn = (int)$m[2];
             $t = (string)$c['t']; $v = isset($c->v) ? (string)$c->v : '';
+            $fx = isset($c->f) ? (string)$c->f : '';
+            if ($fx !== '' && preg_match('/DISPIMG\(\s*"([^"]+)"/i', $fx, $dm)) { $dispCells[] = ['row' => $rn ?: (int)$m[2], 'col' => $col - 1, 'id' => $dm[1]]; $v = ''; $t = ''; }   // WPS Office picture in cell
+            elseif ($fx !== '' && preg_match('/IMAGE\(\s*"(https?:[^"]+)"/i', $fx, $dm)) { $v = $dm[1]; $t = ''; }   // =IMAGE("https://…") → keep the link
             if (isset($c['vm'])) { $vmCells[] = ['row' => $rn ?: (int)$m[2], 'col' => $col - 1, 'vm' => (int)$c['vm']]; if ($t === 'e') $v = ''; }   // picture placed IN the cell (Excel 365)
             if ($t === 's') $v = $ss[(int)$v] ?? '';
             elseif ($t === 'inlineStr') $v = (string)($c->is->t ?? '');
@@ -81,10 +84,15 @@ function xlsx_read_full(string $file): array {
         $d = simplexml_load_string($dx); $ns = $d->getNamespaces(true);
         $xdr = $ns['xdr'] ?? 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
         foreach ($d->children($xdr) as $anchor) {
-            $from = $anchor->children($xdr)->from; if (!$from) continue;
-            $to = $anchor->children($xdr)->to;
+            $from = $anchor->children($xdr)->from; $to = $anchor->children($xdr)->to;
             $ax = $anchor->asXML();
             if (!preg_match('/r:embed="([^"]+)"/', $ax, $m) || empty($drels[$m[1]])) continue;
+            if (!$from) {   // absoluteAnchor: position in EMU from the sheet's top-left
+                $pos = $anchor->children($xdr)->pos; $ext3 = $anchor->children($xdr)->ext; if (!$pos) continue;
+                $y1 = (int)$pos->attributes()['y'] / 12700; $y2 = $y1 + ($ext3 ? (int)$ext3->attributes()['cy'] / 12700 : 40);
+                $media = $drels[$m[1]]['target']; $data = $z->getFromName($media); if ($data === false || !($cv = $toImg($data, pathinfo($media, PATHINFO_EXTENSION)))) continue;
+                $colA = 0; $images[] = ['row' => $rowAt($y1), 'row2' => $rowAt($y2), 'center' => $rowAt(($y1 + $y2) / 2), 'col' => $colA, 'ext' => $cv[1], 'data' => $cv[0]]; continue;
+            }
             $media = $drels[$m[1]]['target']; $data = $z->getFromName($media); if ($data === false) continue;
             if (!($cv = $toImg($data, pathinfo($media, PATHINFO_EXTENSION)))) continue; [$data, $ext] = $cv;
             $F = $from->children($xdr); $r1 = (int)$F->row + 1; $r2 = $to ? (int)$to->children($xdr)->row + 1 : $r1;
@@ -110,6 +118,17 @@ function xlsx_read_full(string $file): array {
             if (!$media || ($data = $z->getFromName($media)) === false) continue;
             if (!($c2 = $toImg($data, pathinfo($media, PATHINFO_EXTENSION)))) continue;
             $images[] = ['row' => $cv['row'], 'row2' => $cv['row'], 'center' => $cv['row'], 'col' => $cv['col'], 'ext' => $c2[1], 'data' => $c2[0], 'incell' => true];
+        }
+    }
+    // WPS Office "embed picture in cell": =DISPIMG("ID_…") → xl/cellimages.xml (pic name = ID) → rels → media
+    if ($dispCells && ($ci = $z->getFromName('xl/cellimages.xml')) !== false) {
+        $crels = xlsx_rels($z, 'xl/cellimages.xml'); $byId = [];
+        if (preg_match_all('/<(?:\w+:)?pic\b.*?<\/(?:\w+:)?pic>/s', $ci, $pp)) foreach ($pp[0] as $pic)
+            if (preg_match('/<(?:\w+:)?cNvPr\b[^>]*name="([^"]+)"/', $pic, $nm) && preg_match('/r:embed="([^"]+)"/', $pic, $em) && !empty($crels[$em[1]])) $byId[$nm[1]] = $crels[$em[1]]['target'];
+        foreach ($dispCells as $dc) {
+            $media = $byId[$dc['id']] ?? null; if (!$media || ($data = $z->getFromName($media)) === false) continue;
+            if (!($c2 = $toImg($data, pathinfo($media, PATHINFO_EXTENSION)))) continue;
+            $images[] = ['row' => $dc['row'], 'row2' => $dc['row'], 'center' => $dc['row'], 'col' => $dc['col'], 'ext' => $c2[1], 'data' => $c2[0], 'incell' => true];
         }
     }
     $z->close();
