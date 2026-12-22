@@ -53,13 +53,19 @@ export function QtyAdjust({ item, onClose, onDone }) {
 
 /** QC Jobs list: mark the selected jobs' open lots as QC done (full presented qty OK). */
 export function BulkDone({ ids, onClose, onDone }) {
-  const meta = useApi('proxy/meta'); const toast = useToast(); const [f, setF] = useState({ inspector_id: '', date: today(), tag: '', note: '' }); const [res, setRes] = useState(null); const [busy, setBusy] = useState(false);
+  const meta = useApi('proxy/meta'); const lots = useApi('proxy/lots', { ids: ids.join(',') }); const [qty, setQty] = useState({});
+  const qv = (l) => qty[l.id] || { c: l.ready_qty, ok: l.ready_qty, rej: 0 };
+  const setQ = (l, k, v) => setQty((x) => { const o = { ...qv(l), [k]: v === '' ? '' : Math.max(0, +v) }; if (k === 'c') { o.ok = Math.max(0, (+o.c || 0) - (+o.rej || 0)); } if (k === 'ok') o.rej = Math.max(0, (+o.c || 0) - (+o.ok || 0)); if (k === 'rej') o.ok = Math.max(0, (+o.c || 0) - (+o.rej || 0)); return { ...x, [l.id]: o }; }); const toast = useToast(); const [f, setF] = useState({ inspector_id: '', date: today(), tag: '', note: '' }); const [res, setRes] = useState(null); const [busy, setBusy] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  const go = async () => { if (!f.tag) { toast('Choose the reason / source', 'err'); return; } setBusy(true); try { const r = await post('proxy/bulk-done', { ids, ...f }); setRes(r); toast(r.message); } catch (e) { toast(e.message, 'err'); } setBusy(false); };
+  const go = async () => { if (!f.tag) { toast('Choose the reason / source', 'err'); return; } setBusy(true); try { const q2 = {}; (lots.data ? lots.data.rows : []).forEach((l) => { q2[l.id] = qv(l); }); const r = await post('proxy/bulk-done', { ids, ...f, qty: q2 }); setRes(r); toast(r.message); } catch (e) { toast(e.message, 'err'); } setBusy(false); };
   return <Modal open wide title={`Mark QC done · ${ids.length} job(s)`} onClose={() => (res ? onDone() : onClose())}>{!meta.data ? null : res ? <>
     <p>{res.message}</p>{res.skipped.length > 0 && <div className="note rose">{res.skipped.map((s, i) => <div key={i}>{s.ref} — {s.why}</div>)}</div>}
     <div className="row-end"><button className="btn pri" onClick={onDone}>Close</button></div></> : <>
-    <p className="muted" style={{ marginTop: 0, fontSize: 12.5 }}>Every open lot of the selected jobs is recorded as checked with its full presented qty OK, in the inspector's name, and sent to Pending Review. For date-wise / partial qty use <Link to="/proxy-excel">Bulk QC done from Excel</Link>.</p>
+    <p className="muted" style={{ marginTop: 0, fontSize: 12.5 }}>Fill <b>Checked / OK / Repair</b> for each design below (pre-filled with the full presented qty as OK). Checked 0 = skip that design. Fewer than presented → the balance stays pending as the next lot. Entries go to Pending Review in the inspector's name. For many dates use <Link to="/proxy-excel">Bulk QC done from Excel</Link>.</p>
+    {lots.data && (lots.data.rows.length ? <div className="tbl-wrap" style={{ maxHeight: 300, overflow: 'auto', marginBottom: 10 }}><table className="t"><thead><tr><th>Job / PO</th><th>Design</th><th className="num">Order</th><th className="num">Pending</th><th className="num">Presented</th><th>Checked</th><th>OK</th><th>Repair</th></tr></thead><tbody>
+      {lots.data.rows.map((l) => { const v = qv(l); const inp = (k) => <input type="number" min="0" value={v[k]} onChange={(e) => setQ(l, k, e.target.value)} style={{ width: 72, padding: '4px 6px' }} />;
+        return <tr key={l.id}><td><small>{l.job_no}<br />{l.po_no}</small></td><td className="mono"><b>{l.sku}</b>{l.lot_seq > 1 && <small> · lot {l.lot_seq}</small>}</td><td className="num">{num(l.order)}</td><td className="num">{num(l.pending)}</td><td className="num">{num(l.ready_qty)}</td><td>{inp('c')}</td><td>{inp('ok')}</td><td>{inp('rej')}</td></tr>; })}</tbody></table></div>
+      : <div className="note">No open lot in the selected job(s).</div>)}
     <Who meta={meta.data} f={f} set={set} optional />
     <small className="muted">Inspector empty = each job's assigned inspector.</small>
     <div className="f mt"><label>Remark</label><input type="text" value={f.note} onChange={(e) => set('note', e.target.value)} /></div>

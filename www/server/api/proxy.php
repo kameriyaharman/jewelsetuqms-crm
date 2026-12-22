@@ -83,6 +83,14 @@ api('POST', 'proxy/adjust', PROXY_ROLES, function () {
 });
 
 /** Selected jobs → every open lot marked QC done with its full presented qty accepted (date, inspector, reason). */
+/** open lots of the selected jobs, for the qty table in "Mark QC done" */
+api('GET', 'proxy/lots', PROXY_ROLES, function () {
+    $ids = array_values(array_filter(array_map('intval', explode(',', (string)in_('ids'))))); if (!$ids) return ['rows' => []];
+    $rows = all('SELECT ' . img_item_sql() . " img, i.id, i.job_id, i.sku, i.lot_seq, i.ready_qty, i.parent_id, j.job_no, j.po_no FROM qc_items i JOIN qc_jobs j ON j.id=i.job_id
+        WHERE i.job_id IN (" . implode(',', array_slice($ids, 0, 500)) . ") AND i.status IN ('PENDING','IN_PROGRESS','RETURNED','COMPLETED') ORDER BY j.id, COALESCE(i.parent_id, i.id), i.id LIMIT 1500");
+    $jc = []; foreach ($rows as &$r) { $jc[$r['job_id']] ??= job_load((int)$r['job_id']); $L = line_stats($jc[$r['job_id']], (int)($r['parent_id'] ?: $r['id'])); $r['order'] = $L['order']; $r['pending'] = $L['pending']; $r['ready_qty'] = (int)$r['ready_qty']; } unset($r);
+    return ['rows' => $rows];
+});
 api('POST', 'proxy/bulk-done', PROXY_ROLES, function () {
     $tag = proxy_tag(); $date = proxy_date(in_('date', today())); @set_time_limit(300);
     $ids = array_values(array_filter(array_map('intval', (array)in_('ids', [])))); if (!$ids) fail('Select jobs first.');
@@ -93,7 +101,10 @@ api('POST', 'proxy/bulk-done', PROXY_ROLES, function () {
         $insp = $fixed ?: ($job['inspector_id'] ? one('SELECT id, name, emp_code FROM users WHERE id=?', [$job['inspector_id']]) : null);
         if (!$insp) { $skip[] = ['ref' => $job['job_no'] ?: $job['req_no'], 'why' => 'no inspector — choose one']; continue; }
         foreach (all("SELECT * FROM qc_items WHERE job_id=? AND status IN ('PENDING','IN_PROGRESS','RETURNED','COMPLETED')", [$jid]) as $l) {
-            try { $q = (int)$l['ready_qty']; $r = proxy_entry((int)$l['id'], $insp, $date, $q, $q, 0, $tag, trim((string)in_('note'))); $done[] = $r['sku']; }
+            $qm = (array)in_('qty', []); $own = $qm[$l['id']] ?? $qm[(string)$l['id']] ?? null;
+            if ($own !== null) { $c = (int)($own['c'] ?? 0); $ok = (int)($own['ok'] ?? $c); $rj = (int)($own['rej'] ?? max(0, $c - $ok)); if ($c <= 0) continue; }
+            else { $c = $ok = (int)$l['ready_qty']; $rj = 0; }
+            try { $r = proxy_entry((int)$l['id'], $insp, $date, $c, $ok, $rj, $tag, trim((string)in_('note'))); $done[] = $r['sku']; }
             catch (Throwable $e) { $skip[] = ['ref' => $l['sku'], 'why' => preg_replace('/^.*?: /', '', $e->getMessage())]; }
         }
     }
