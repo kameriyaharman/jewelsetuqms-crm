@@ -98,7 +98,8 @@ function db_migrate(): void {
     if ($ver === 16) { db_migrate_v17(); return; }
     if ($ver === 17) { db_migrate_v18(); return; }
     if ($ver === 18) { db_migrate_v19(); return; }
-    if ($ver >= 19) return;
+    if ($ver === 19) { db_migrate_v20(); return; }
+    if ($ver >= 20) return;
     if ($ver === 11) { db_migrate_v12(); return; }
     if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
@@ -327,4 +328,13 @@ function db_migrate_v19(): void {
     $engine = is_sqlite() ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
     db()->exec("CREATE TABLE IF NOT EXISTS qty_adjust (id $pk, root_id INT NOT NULL, job_id INT NOT NULL, qty INT NOT NULL, reason TEXT NOT NULL, created_by INT NULL, created_at " . (is_sqlite() ? 'TEXT' : 'DATETIME') . " NULL)$engine");
     set_setting('schema_version', '19');
+    db_migrate_v20();
+}
+/** v20 — Consolidated Quality Summary & Action Plan notes (Admin), per client + vendor + period. */
+function db_migrate_v20(): void {
+    $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
+    $engine = is_sqlite() ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    db()->exec("CREATE TABLE IF NOT EXISTS quality_notes (id $pk, client_id INT NOT NULL DEFAULT 0, vendor_id INT NOT NULL DEFAULT 0, period_key VARCHAR(30) NOT NULL, issues TEXT NULL, recommend TEXT NULL, action_plan TEXT NULL, updated_by INT NULL, updated_at " . (is_sqlite() ? 'TEXT' : 'DATETIME') . " NULL)$engine");
+    try { db()->exec(is_sqlite() ? 'CREATE INDEX IF NOT EXISTS ix_quality_notes ON quality_notes(client_id, vendor_id, period_key)' : 'CREATE INDEX ix_quality_notes ON quality_notes(client_id, vendor_id, period_key)'); } catch (Throwable $e) {}
+    set_setting('schema_version', '20');
 }

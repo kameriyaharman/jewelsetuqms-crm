@@ -5,6 +5,7 @@ import { apiUrl } from '../app/api';
 import { useAuth } from '../app/auth';
 import { Badge, Empty, HBars, Icon, Kpi, Loader, Sel, useApi, Paged, usePaged, Pager } from '../app/ui';
 import { fdate, num } from '../app/util';
+import { ActionPlan, ChartGrid } from './Insights';
 
 const TABS = [['client', 'Client-wise MIS & billing'], ['vendor', 'Vendor performance'], ['team', 'Team / inspector productivity'], ['sku', 'Design / SKU register'], ['defects', 'Defect Pareto & root cause']];
 const HASH = { sku: 'sku', defects: 'defects', pareto: 'defects', vendors: 'vendor', clients: 'client', team: 'team' };
@@ -25,7 +26,7 @@ export default function Analytics() {
       setSp(n, { replace: true });
     } // eslint-disable-next-line
   }, []);
-  const tab = sp.get('tab') || 'client';
+  const isV = me.user.role === 'vendor'; const tab = sp.get('tab') || (isV ? 'vendor' : 'client');
   const F = { preset: sp.get('preset') || 'this', from: sp.get('from') || '', to: sp.get('to') || '', client: sp.get('client') || '', vendor: sp.get('vendor') || '', insp: sp.get('insp') || '', scope: sp.get('scope') || '', q: sp.get('q') || '' };
   const q = useApi('mis', F);
   const setP = (o) => { const n = new URLSearchParams(sp); Object.entries(o).forEach(([k, v]) => (v ? n.set(k, v) : n.delete(k))); setSp(n); };
@@ -36,14 +37,15 @@ export default function Analytics() {
       {exp && <div className="menu" onMouseLeave={() => setExp(false)}>
         <a href={xl('view')} onClick={() => setExp(false)}><b>Export current view</b><small>{TABS.find((t) => t[0] === tab)[1]} · Excel .xlsx</small></a>
         <a href={xl('book')} onClick={() => setExp(false)}><b>Complete MIS workbook</b><small>5 sheets: client, vendor, team, SKU register, defects · Excel</small></a>
-        <a href={xl('pdf')} onClick={() => setExp(false)}><b>Executive summary (PDF)</b><small>Branded summary to send to the client</small></a></div>}</div>}>
+        {[['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']].map(([e, l]) => <a key={e} href={apiUrl('mis/export', { ...F, preset: undefined, from: undefined, to: undefined, kind: 'pdf', exec: e })} onClick={() => setExp(false)}><b>Download Executive PDF — {l}</b><small>{l === 'Weekly' ? 'This week' : l === 'Monthly' ? 'This month' : 'This year'} · charts, key findings, action plan, critical defect photos</small></a>)}
+        <a href={xl('pdf')} onClick={() => setExp(false)}><b>Executive PDF — current filters</b><small>{q.data ? q.data.label : 'Selected date range'}</small></a></div>}</div>}>
     <div className="card filters" style={{ padding: 14 }}>
       <div className="fbar">
         <div><label>Date range</label><Sel value={F.preset} onChange={(v) => setP({ preset: v, from: v === 'custom' ? (F.from || new Date().toISOString().slice(0, 8) + '01') : '', to: v === 'custom' ? F.to : '' })}
           options={[['this', 'This month'], ['last', 'Last month'], ['week', 'This week'], ['ytd', 'This year'], ['custom', 'Custom range']]} /></div>
         {F.preset === 'custom' && <><div><label>From</label><input type="date" value={F.from} onChange={(e) => setP({ from: e.target.value })} /></div><div><label>To</label><input type="date" value={F.to} onChange={(e) => setP({ to: e.target.value })} /></div></>}
         {q.data?.opts.clients.length > 0 && <div><label>Client</label><Sel value={F.client} onChange={(v) => setP({ client: v })} options={q.data.opts.clients.map((c) => [c.id, c.code + ' · ' + c.name])} blank="All clients" /></div>}
-        <div><label>Vendor</label><Sel value={F.vendor} onChange={(v) => setP({ vendor: v })} options={(q.data?.opts.vendors || []).map((v) => [v.id, v.name])} blank="All vendors" /></div>
+        {me.user.role !== 'vendor' && <div><label>Vendor</label><Sel value={F.vendor} onChange={(v) => setP({ vendor: v })} options={(q.data?.opts.vendors || []).map((v) => [v.id, v.name])} blank="All vendors" /></div>}
         {internal && <div><label>QC inspector</label><Sel value={F.insp} onChange={(v) => setP({ insp: v })} options={(q.data?.opts.inspectors || []).map((u) => [u.id, u.emp_code + ' · ' + u.name])} blank="All inspectors" /></div>}
         <div><label>QC scope / type</label><Sel value={F.scope} onChange={(v) => setP({ scope: v })} options={Object.entries(q.data?.opts.scopes || {})} blank="All" /></div>
         <form onSubmit={(e) => { e.preventDefault(); setP({ q: qs.trim() }); }}><label>SKU / PO search</label><div style={{ display: 'flex', gap: 6 }}><input type="search" value={qs} onChange={(e) => setQs(e.target.value)} placeholder="Design no. / PO no." /><button className="btn sm">Go</button></div></form>
@@ -57,12 +59,14 @@ export default function Analytics() {
         <Kpi label="Rejected / repair" value={num(k.rej)} sub={`${p2(k.rate)}% rejection`} tone="bad" icon="alert" />
         <Kpi label="First pass yield" value={p2(k.fpy) + '%'} sub={`${k.pass} pass · ${k.fail} fail · ${k.cond} cond.`} tone="gold" icon="check" />
       </div>
-      <div className="tabs mb">{TABS.filter(([t]) => internal || t !== 'team').map(([t, l]) => <a key={t} href="#" className={tab === t ? 'on' : ''} onClick={(e) => { e.preventDefault(); setP({ tab: t }); }}>{l}</a>)}</div>
+      <div className="tabs mb">{TABS.filter(([t]) => (internal || t !== 'team') && !(isV && t === 'client')).map(([t, l]) => <a key={t} href="#" className={tab === t ? 'on' : ''} onClick={(e) => { e.preventDefault(); setP({ tab: t }); }}>{l}</a>)}</div>
       {tab === 'client' && <ClientTab d={d} />}
       {tab === 'vendor' && <VendorTab d={d} />}
       {tab === 'team' && internal && <TeamTab d={d} />}
       {tab === 'sku' && <SkuTab d={d} />}
       {tab === 'defects' && <DefectTab d={d} />}
+      <ChartGrid d={d} />
+      <ActionPlan d={d} F={F} reload={q.reload} />
     </>; }}</Loader>
   </Page>;
 }

@@ -29,7 +29,7 @@ function menuFor(role, flags, c) {
     case 'client': return [['client', 'Dashboard', 'grid'], ['requests', 'QC Requests', 'inbox'], ...(flags.enable_client_qc_request ? [['request/new', 'Request QC', 'plus'], ['import', 'Bulk SKU Upload (Excel)', 'upload']] : []),
       ['vendors', 'My Vendors', 'factory'], ['schedule', 'QC Schedule', 'cal'], ['approvals', 'Approvals', 'check', c.approvals], ['gallery', 'Issues Gallery', 'camera'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals & Instructions', 'book']];
     case 'vendor': return [['vendor', 'Dashboard', 'grid'], ...(flags.enable_vendor_qc_request ? [['request/new', 'New QC Request', 'plus'], ['import', 'Bulk Excel Request', 'upload']] : []),
-      ['requests', 'My QC Requests', 'inbox'], ['schedule', 'Schedule', 'cal'], ['approvals', 'Hold Approvals', 'check', c.approvals], ['gallery', 'Issues Gallery', 'camera'], ['reports', 'Reports', 'file'], ['manuals', 'QC Manuals & Instructions', 'book'], ['profile', 'Profile', 'user']];
+      ['requests', 'My QC Requests', 'inbox'], ['schedule', 'Schedule', 'cal'], ['approvals', 'Hold Approvals', 'check', c.approvals], ['gallery', 'Issues Gallery', 'camera'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['manuals', 'QC Manuals & Instructions', 'book'], ['profile', 'Profile', 'user']];
     default: return [];
   }
 }

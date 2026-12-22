@@ -99,7 +99,7 @@ export default function App() {
       <Route path="/reports" element={G([...INT, 'client', 'vendor'], <Reports />)} />
       <Route path="/report/:id" element={G([...INT, 'client', 'vendor'], <ReportView />)} />
       <Route path="/approvals" element={G(['client', 'vendor', 'super_admin', 'qc_manager'], <Approvals />)} />
-      <Route path="/analytics" element={G([...INT, 'client'], <Analytics />)} />
+      <Route path="/analytics" element={G([...INT, 'client', 'vendor'], <Analytics />)} />
       <Route path="/manuals" element={G([...INT, 'client', 'vendor'], <Manuals />)} />
       <Route path="/attendance" element={G(INT, <Attendance />)} />
       <Route path="/team" element={G(['super_admin', 'qc_manager', 'back_office'], <Team />)} />
