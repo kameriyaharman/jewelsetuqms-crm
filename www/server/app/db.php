@@ -97,7 +97,8 @@ function db_migrate(): void {
     if ($ver === 15) { db_migrate_v16(); return; }
     if ($ver === 16) { db_migrate_v17(); return; }
     if ($ver === 17) { db_migrate_v18(); return; }
-    if ($ver >= 18) return;
+    if ($ver === 18) { db_migrate_v19(); return; }
+    if ($ver >= 19) return;
     if ($ver === 11) { db_migrate_v12(); return; }
     if ($ver === 12) { db_migrate_v13(); return; }
     if ($ver === 10) { db_migrate_v11(); return; }
@@ -317,4 +318,13 @@ function db_migrate_v18(): void {
     foreach (['category VARCHAR(120) NULL', 'severity VARCHAR(20) NULL', "visibility VARCHAR(12) DEFAULT 'ALL'", 'pinned INT DEFAULT 0', 'archived INT DEFAULT 0'] as $c) { try { db()->exec("ALTER TABLE item_photos ADD COLUMN $c"); } catch (Throwable $e) {} }
     try { db()->exec(is_sqlite() ? 'CREATE INDEX IF NOT EXISTS ix_item_photos_kind ON item_photos(kind, created_at)' : 'CREATE INDEX ix_item_photos_kind ON item_photos(kind, created_at)'); } catch (Throwable $e) {}
     set_setting('schema_version', '18');
+    db_migrate_v19();
+}
+/** v19 — proxy (back-office) QC entries on behalf of an inspector, and controlled qty adjustments on a SKU line. */
+function db_migrate_v19(): void {
+    foreach (['proxy_by INT NULL', 'proxy_tag VARCHAR(60) NULL', 'proxy_note TEXT NULL', 'proxy_at ' . (is_sqlite() ? 'TEXT' : 'DATETIME') . ' NULL'] as $c) { try { db()->exec("ALTER TABLE qc_items ADD COLUMN $c"); } catch (Throwable $e) {} }
+    $pk = is_sqlite() ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
+    $engine = is_sqlite() ? '' : ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+    db()->exec("CREATE TABLE IF NOT EXISTS qty_adjust (id $pk, root_id INT NOT NULL, job_id INT NOT NULL, qty INT NOT NULL, reason TEXT NOT NULL, created_by INT NULL, created_at " . (is_sqlite() ? 'TEXT' : 'DATETIME') . " NULL)$engine");
+    set_setting('schema_version', '19');
 }

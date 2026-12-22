@@ -104,7 +104,9 @@ function review_payload(int $id): array {
 api('GET', 'review/item', ['super_admin', 'qc_manager'], function () {
     $id = (int)in_('id'); $it = one('SELECT * FROM qc_items WHERE id=?', [$id]); if (!$it) fail('Not found', 404);
     if ($it['status'] === 'SUBMITTED') { q("UPDATE qc_items SET status='UNDER_REVIEW' WHERE id=?", [$id]); audit('item', $id, 'UNDER_REVIEW'); refresh_job_status((int)$it['job_id']); }
-    return review_payload($id);
+    $p = review_payload($id);
+    if (!empty($it['proxy_by'])) $p['proxy'] = ['by' => val('SELECT name FROM users WHERE id=?', [(int)$it['proxy_by']]), 'tag' => $it['proxy_tag'], 'note' => $it['proxy_note'], 'at' => $it['proxy_at']];
+    return $p;
 });
 api('POST', 'review/action', ['super_admin', 'qc_manager'], function () {
     require_once ROOT . '/app/workflow.php';

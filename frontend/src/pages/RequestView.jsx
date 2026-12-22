@@ -10,6 +10,7 @@ import { SchedulePanel } from './Requests';
 import { DeleteJobs } from './Jobs';
 import { JobWork } from './Tasks';
 import { PoDocsPanel } from './PoDocs';
+import { ProxyEntry, QtyAdjust } from './Proxy';
 
 const FLOW = ['REQUESTED', 'SCHEDULED', 'ASSIGNED', 'IN_PROGRESS', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'EMAILED', 'CLOSED'];
 const SCOPES = [['JOB', 'Same as job'], ['BULK100', 'Bulk 100%'], ['AQL1.5', 'AQL 1.5'], ['AQL2.5', 'AQL 2.5'], ['AQL4.0', 'AQL 4.0'], ['DEFINED', 'Defined sample qty'], ['SAMPLE', 'Sample QC']];
@@ -18,7 +19,7 @@ export default function RequestView() {
   const { id } = useParams(); const { me, refresh } = useAuth(); const r = me.user.role; const nav = useNavigate(); const toast = useToast();
   const q = useApi('request', { id }); const opts = useApi('options'); const { run, busy } = useAction();
   const act = async (body, confirmMsg) => { if (confirmMsg && !window.confirm(confirmMsg)) return; const x = await run(() => post('job/action', { id, ...body })); if (x) { q.reload(); refresh(); } };
-  const [sched, setSched] = useState(false); const [edit, setEdit] = useState(null); const [lot, setLot] = useState(null); const [fc, setFc] = useState(null); const [man, setMan] = useState(false); const [delJob, setDelJob] = useState(false);
+  const [sched, setSched] = useState(false); const [edit, setEdit] = useState(null); const [lot, setLot] = useState(null); const [fc, setFc] = useState(null); const [px, setPx] = useState(null); const [adj, setAdj] = useState(null); const [man, setMan] = useState(false); const [delJob, setDelJob] = useState(false);
   return <Loader q={q}>{(d) => { const j = d.job, c = d.can; const cur = j.status === 'RETURNED' ? 'UNDER_REVIEW' : j.status === 'DRAFT' ? 'REQUESTED' : j.status;
     return <Page title={(j.job_no || j.req_no) + ' · PO ' + j.po_no} sub={`${j.client_name} — ${j.vendor_name} · ${j.source} · created ${fdt(j.created_at)}`}
       actions={<>{c.edit && <Link className="btn" to={`/request/${j.id}/edit`}>Edit</Link>}{c.schedule && ['REQUESTED', 'DRAFT'].includes(j.status) && <button className="btn pri" onClick={() => setSched(!sched)}>Schedule</button>}
@@ -58,9 +59,11 @@ export default function RequestView() {
                   {c.edit_design && <> <button className="btn sm" title="Edit design" onClick={() => setEdit({ ...i, scope: i.i_scope ? (i.i_scope === 'SAMPLE' ? 'SAMPLE' : i.i_bulk_mode === 'AQL' ? 'AQL' + (i.i_aql_major || '2.5') : i.i_bulk_mode === 'DEFINED' ? 'DEFINED' : 'BULK100') : 'JOB', defined_qty: i.i_defined_qty || '' })}>✏️ Edit design</button></>}
                   {i.can_remove && c.edit_design && <> <button className="btn sm" style={{ color: 'var(--ruby)' }} onClick={async () => { if (!window.confirm(`Remove ${i.sku}${i.parent_id ? ' lot ' + i.lot_seq : ''} from this job card?`)) return; const x = await run(() => post('item/delete', { id: i.id })); if (x) { q.reload(); refresh(); } }}>Remove</button></>}
                   {i.line?.can_add_lot && c.add_lot && <> <button className="btn sm gold" onClick={() => setLot({ item_id: i.id, sku: i.sku, pending: i.line.pending, ready: i.line.pending, date: today(), inspector_id: j.inspector_id || '' })}>+ Add QC lot / re-inspection</button></>}
+                  {['super_admin', 'back_office'].includes(r) && !i.parent_id && i.line && !i.line.complete && !['CLOSED', 'CANCELLED'].includes(j.status) && <> <button className="btn sm" title="Back-office QC entry in an inspector's name" onClick={() => setPx({ ...i, inspector_id: j.inspector_id })}>📝 QC entry</button></>}
+                  {['super_admin', 'back_office'].includes(r) && !i.parent_id && i.line && <> <button className="btn sm" title="Qty adjustment with reason" onClick={() => setAdj(i)}>± Qty</button></>}
                   {i.line && !i.line.complete && c.force_close && i.line.lots > 0 && d.items.filter((x) => !x.parent_id).length > 1 && <> <button className="btn sm" title="Close only this SKU at current accepted qty" onClick={() => setFc({ note: '', item_id: i.id, sku: i.sku })}>Close SKU</button></>}</td></tr>
-                {i.line && i.line.lots > 1 && <tr className="sub"><td></td><td colSpan={11}><details className="specbox"><summary>Lot-wise log · cumulative {num(i.line.accepted)} / {num(i.line.order)}</summary><ul className="lotlog">
-                  {i.line.log.map((g) => <li key={g.id}><b>Lot {g.lot}</b> · {g.date ? fdate(g.date, 'd M Y') : '—'} · 👤 {g.inspector ? `${g.inspector}${g.inspector_code ? ' (' + g.inspector_code + ')' : ''}` : '—'} · presented {num(g.ready)} · inspected {num(g.inspected)} · accepted {num(g.accepted)} · rej/repair {num(g.rejected)} → counts {num(g.counted)} {g.report_no && <>· {g.report_no}</>} <Badge s={g.status} /></li>)}</ul></details></td></tr>}
+                {i.line && (i.line.lots > 1 || i.line.adjusted) && <tr className="sub"><td></td><td colSpan={11}><details className="specbox"><summary>Lot-wise log · cumulative {num(i.line.accepted)} / {num(i.line.order)}</summary><ul className="lotlog">
+                  {i.line.log.map((g, gi) => g.adjust ? <li key={'a' + gi}><b>Qty adjustment</b> · {fdate(g.date, 'd M Y')} · {g.counted > 0 ? '+' : ''}{num(g.counted)} pcs · {g.note} <small className="muted">— by {g.by}</small></li> : <li key={g.id}><b>Lot {g.lot}</b> · {g.date ? fdate(g.date, 'd M Y') : '—'} · 👤 {g.inspector ? `${g.inspector}${g.inspector_code ? ' (' + g.inspector_code + ')' : ''}` : '—'} · presented {num(g.ready)} · inspected {num(g.inspected)} · accepted {num(g.accepted)} · rej/repair {num(g.rejected)} → counts {num(g.counted)} {g.report_no && <>· {g.report_no}</>} <Badge s={g.status} />{g.proxy && <small className="pill" title="Entered by back office (proxy)"> 📝 {g.proxy}</small>}</li>)}</ul></details></td></tr>}
                 {(i.spec_detail || i.instructions) && <tr className="sub"><td></td><td colSpan={10}><details className="specbox"><summary>Stones, size &amp; client instructions{i.instructions ? ' ⚠' : ''}</summary>
                   <div className="specgrid">{i.instructions && <div className="note gold" style={{ margin: 0 }}><b>Client instructions:</b><p className="spec-pre">{i.instructions}</p></div>}
                   <div>{(i.length || i.lock_type) && <p className="spec-pre"><b>Size / lock:</b> {[i.length, i.lock_type].filter(Boolean).join(' · ')}</p>}{i.spec_detail && <p className="spec-pre">{i.spec_detail}</p>}</div></div></details></td></tr>}
@@ -102,6 +105,8 @@ export default function RequestView() {
           {opts.data?.inspectors && <div className="f"><label>Inspector</label><Sel value={lot.inspector_id} onChange={(v) => setLot({ ...lot, inspector_id: v })} options={opts.data.inspectors.map((x) => [x.id, x.label])} blank="Same inspector" /></div>}
           <button className="btn gold block" disabled={busy || !(+lot.ready > 0)} onClick={async () => { await act({ act: 'add_lot', item_id: lot.item_id, ready_qty: lot.ready, date: lot.date, inspector_id: lot.inspector_id }); setLot(null); }}>ADD QC LOT</button></>}
       </Modal>
+      {px && <ProxyEntry item={px} onClose={() => setPx(null)} onDone={() => { setPx(null); q.reload(); refresh(); }} />}
+      {adj && <QtyAdjust item={adj} onClose={() => setAdj(null)} onDone={() => { setAdj(null); q.reload(); }} />}
       <Modal open={!!fc} title={fc?.item_id ? 'Close SKU ' + fc.sku : 'Force close job'} onClose={() => setFc(null)}>
         {fc && <><p className="muted" style={{ marginTop: 0, fontSize: 12.5 }}>{fc.item_id ? 'This SKU is closed at its current cumulative accepted qty.' : 'Every SKU is closed at its current cumulative accepted qty, the consolidated PO report is generated and the job card is CLOSED.'} Un-inspected extra lots are removed. This is logged.</p>
           <div className="f"><label>Reason</label><textarea value={fc.note} onChange={(e) => setFc({ ...fc, note: e.target.value })} placeholder="e.g. Client accepted short shipment of 2 pcs" /></div>

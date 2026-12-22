@@ -6,6 +6,7 @@ import { post } from '../app/api';
 import { Badge, Empty, Icon, InspSt, Loader, Modal, Sel, useAction, useApi, useForm, Thumb, Paged } from '../app/ui';
 import { LV, Lv } from './Tasks';
 import { PoDocsTrigger } from './PoDocs';
+import { BulkDone } from './Proxy';
 import { fdate, num, today } from '../app/util';
 
 const TABS = [['ALL', 'All'], ['UNASSIGNED', 'Unassigned'], ['ASSIGNED', 'Assigned'], ['IN_PROGRESS', 'In progress'], ['REVIEW', 'Review'], ['OPEN', 'Open / partial QC'], ['CLOSED', 'Complete / closed']];
@@ -17,7 +18,7 @@ export default function Jobs() {
   const isSA = me.user.role === 'super_admin'; const canPick = (j) => isSA || BULK.includes(j.status);
   const [sp, setSp] = useSearchParams(); const f = sp.get('f') || 'ALL'; const qs = sp.get('q') || '';
   const q = useApi('jobs', { f, q: qs });
-  const [search, setSearch] = useState(qs); const [pick, setPick] = useState(new Set()); const [del, setDel] = useState(null); const [bulk, setBulk] = useState({ inspector_id: '', inspector2_id: '', date: '' });
+  const [search, setSearch] = useState(qs); const [pick, setPick] = useState(new Set()); const [del, setDel] = useState(null); const [bulk, setBulk] = useState({ inspector_id: '', inspector2_id: '', date: '' }); const [done, setDone] = useState(false);
   const [lot, setLot] = useState(null); const { run, busy } = useAction();
   useEffect(() => { setPick(new Set()); }, [f, qs]);
   const go = (o) => { const n = { f, ...(qs ? { q: qs } : {}), ...o }; Object.keys(n).forEach((k) => !n[k] && delete n[k]); setSp(n); };
@@ -47,6 +48,7 @@ export default function Jobs() {
           <Sel value={bulk.inspector2_id || ''} onChange={(v) => setBulk({ ...bulk, inspector2_id: v })} options={d.inspectors.filter((i) => String(i.id) !== String(bulk.inspector_id)).map((i) => [i.id, `${i.emp_code} · ${i.name}${i.level ? ' — ' + LV[i.level][0] : ''}`])} blank="+ 2nd inspector (optional)" />
           <input type="date" value={bulk.date} onChange={(e) => setBulk({ ...bulk, date: e.target.value })} title="QC date (optional)" />
           <button className="btn gold" disabled={busy || !bulk.inspector_id} onClick={doBulk}>ASSIGN SELECTED ({pick.size} JOBS)</button>
+          {['super_admin', 'back_office'].includes(me.user.role) && <button className="btn" onClick={() => setDone(true)}>✓ Mark QC done…</button>}
           <button className="btn" style={{ background: '#fff', color: 'var(--ruby)', borderColor: '#fff' }} disabled={busy} onClick={doUnassign}>UNASSIGN SELECTED</button>
           {isSA && <button className="btn" style={{ background: 'var(--ruby)', color: '#fff', borderColor: 'var(--ruby)' }} disabled={busy} onClick={() => setDel(d.rows.filter((j) => pick.has(j.id)))}>🗑 DELETE SELECTED</button>}
           <button className="btn sm" onClick={() => setPick(new Set())}>Clear</button></div>}
@@ -78,7 +80,8 @@ export default function Jobs() {
           <div><label>QC date</label><input type="date" value={lot.date} onChange={(e) => setLot({ ...lot, date: e.target.value })} /></div></div>
         <button className="btn gold block" disabled={busy || !(+lot.ready > 0)} onClick={addLot}>ADD QC LOT &amp; RE-OPEN JOB</button></>}
     </Modal>
-  </Page>;
+  {done && <BulkDone ids={[...pick]} onClose={() => setDone(false)} onDone={() => { setDone(false); setPick(new Set()); q.reload(); refresh(); }} />}
+    </Page>;
 }
 
 function AssignPanel({ id, onDone }) {

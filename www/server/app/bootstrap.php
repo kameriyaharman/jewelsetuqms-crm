@@ -392,20 +392,26 @@ function line_stats(array $job, int $root): array {
     $r = null; foreach ($lots as $l) if ((int)$l['id'] === $root) $r = $l;
     $r = $r ?: $lots[0];
     $order = (int)$r['order_qty']; $acc = 0; $rej = 0; $open = 0; $log = [];
-    $uids = array_values(array_unique(array_filter(array_map(fn($l) => (int)($l['inspected_by'] ?? 0), $lots))));
+    $uids = array_values(array_unique(array_filter(array_merge(array_map(fn($l) => (int)($l['inspected_by'] ?? 0), $lots), array_map(fn($l) => (int)($l['proxy_by'] ?? 0), $lots)))));
     $names = $uids ? array_column(all('SELECT id, name, emp_code FROM users WHERE id IN (' . implode(',', $uids) . ')'), null, 'id') : [];
     foreach ($lots as $l) {
         $a = lot_accepted($job, $l); $acc += $a; if ($l['status'] === 'APPROVED') $rej += (int)$l['rejected_qty']; else $open++;
         $log[] = ['id' => (int)$l['id'], 'lot' => (int)($l['lot_seq'] ?: 1), 'date' => $l['insp_date'] ?: substr((string)$l['updated_at'], 0, 10), 'ready' => (int)$l['ready_qty'],
             'inspected' => (int)$l['inspected_qty'], 'accepted' => (int)$l['accepted_qty'], 'rejected' => (int)$l['rejected_qty'], 'counted' => $a,
             'status' => $l['status'], 'final' => $l['final_result'], 'report_no' => $l['report_no'],
-            'inspector' => ($u = $names[(int)($l['inspected_by'] ?? 0)] ?? null) ? $u['name'] : null, 'inspector_code' => $u['emp_code'] ?? null, 'submitted_at' => $l['submitted_at'] ?? null];
+            'inspector' => ($u = $names[(int)($l['inspected_by'] ?? 0)] ?? null) ? $u['name'] : null, 'inspector_code' => $u['emp_code'] ?? null, 'submitted_at' => $l['submitted_at'] ?? null,
+            'proxy' => !empty($l['proxy_by']) ? trim(($names[(int)$l['proxy_by']]['name'] ?? 'Back office') . ' · ' . ($l['proxy_tag'] ?? '')) : null];
     }
+    // controlled reconciliation by Admin / Back Office (+ / − pcs with reason) counts towards the order
+    $adj = 0; try { foreach (all('SELECT a.*, u.name FROM qty_adjust a LEFT JOIN users u ON u.id=a.created_by WHERE a.root_id=? ORDER BY a.id', [$r['id']]) as $x) {
+        $adj += (int)$x['qty']; $log[] = ['id' => 0, 'lot' => 0, 'adjust' => true, 'date' => substr((string)$x['created_at'], 0, 10), 'ready' => 0, 'inspected' => 0, 'accepted' => (int)$x['qty'], 'rejected' => 0, 'counted' => (int)$x['qty'],
+            'status' => 'ADJUSTMENT', 'final' => null, 'report_no' => null, 'inspector' => null, 'inspector_code' => null, 'note' => $x['reason'], 'by' => $x['name'], 'submitted_at' => $x['created_at']]; } } catch (Throwable $e) {}
+    $acc = max(0, $acc + $adj);
     $acc = $order > 0 ? min($acc, $order) : $acc;
     $closed = (int)$r['line_closed'] === 1;
     $complete = $closed || ($order > 0 ? $acc >= $order : !$open);
     $insp = array_values(array_unique(array_filter(array_column($log, 'inspector'))));
-    return ['root' => (int)$r['id'], 'sku' => $r['sku'], 'order' => $order, 'inspectors' => $insp, 'accepted' => $acc, 'pending' => max(0, $order - $acc), 'rejected' => $rej,
+    return ['root' => (int)$r['id'], 'sku' => $r['sku'], 'order' => $order, 'inspectors' => $insp, 'adjusted' => $adj, 'accepted' => $acc, 'pending' => max(0, $order - $acc), 'rejected' => $rej,
         'lots' => count($lots), 'open_lots' => $open, 'closed' => $closed, 'close_note' => $r['close_note'], 'complete' => $complete,
         'can_add_lot' => !$complete && !$open, 'log' => $log];
 }

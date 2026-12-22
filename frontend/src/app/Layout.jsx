@@ -8,14 +8,14 @@ function menuFor(role, flags, c) {
   switch (role) {
     case 'super_admin': return [
       ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
-      ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs & Assign', 'clip'], ['schedule', 'QC Schedule', 'cal'],
+      ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs & Assign', 'clip'], ['proxy-excel', 'Bulk QC Done (Excel)', 'check'], ['schedule', 'QC Schedule', 'cal'],
       ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
       ['_', 'Reviews / Approvals'], ['review', 'Pending Review', 'eye', c.review], ['approvals', 'Holds & Concessions', 'pause', c.approvals], ['gallery', 'Issues Gallery', 'camera'],
       ['_', 'Reports / Dashboards'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
       ['_', 'Admin'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'], ['mapping', 'Client–Vendor Mapping', 'link'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Settings', 'cog']];
     case 'back_office': return [
       ['_', 'My Work'], ['dashboard', 'Dashboard', 'grid'], ['tasks', 'My Tasks', 'check', c.tasks, c.overdue], ['chat', 'Team Chat', 'chat', c.chat],
-      ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['request/new', 'New QC Request', 'plus'], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs', 'clip'], ['schedule', 'QC Schedule', 'cal'],
+      ['_', 'Team Tasks'], ['team-tasks', 'Team Tasks & Workload', 'users'], ['requests', 'QC Requests', 'inbox', c.requests], ['request/new', 'New QC Request', 'plus'], ['import', 'Import Excel', 'upload'], ['jobs', 'QC Jobs', 'clip'], ['proxy-excel', 'Bulk QC Done (Excel)', 'check'], ['schedule', 'QC Schedule', 'cal'],
       ['_', 'Inbox / Alerts'], ['notifications', 'Alerts & Notifications', 'bell', c.unread],
       ['_', 'Reports / Dashboards'], ['gallery', 'Issues Gallery', 'camera'], ['reports', 'Reports', 'file'], ['analytics', 'Analytics', 'chart'], ['attendance', 'HR Attendance & Payroll', 'clock'],
       ['_', 'Admin'], ['clients', 'Clients', 'building'], ['vendors', 'Vendors', 'factory'], ['manuals', 'QC Manuals', 'book'], ['team', 'Team', 'users'], ['settings', 'Masters', 'cog']];
