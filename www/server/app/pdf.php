@@ -140,7 +140,7 @@ function pdf_render(string $html, bool $land, ?string $saveTo = null): string {
 function item_pdf(int $itemId, bool $save = false): array {
     $it = one('SELECT * FROM qc_items WHERE id=?', [$itemId]); $job0 = job_load((int)$it['job_id']); $job = item_job($job0, $it);
     $L = line_stats($job0, line_root_id($it)); $multiLot = $L['lots'] > 1 || !$L['complete'];
-    // Express QC: sections that were not done are left out of the report (never printed as passed); sections are numbered in order
+    // sections are numbered in order
     $xp = (int)($it['express'] ?? 0) === 1; $sn = 0; $SN = function () use (&$sn) { return ++$sn . '. '; };
     $S = item_stats($it); $res = $it['final_result'] ?: ($it['system_result'] ?: 'PENDING');
     $thr = client_threshold((int)$job['client_id']); $thrT = rtrim(rtrim(number_format($thr, 1), '0'), '.');
@@ -201,9 +201,9 @@ function item_pdf(int $itemId, bool $save = false): array {
 <table><tr><td class="lab" style="width:34%;font-size:8.4px">OVERALL LOT INSPECTION DECISION</td><td class="c big <?= rpt_status_css($res) ?>" style="width:22%"><?= h($res === 'CONDITIONAL' ? 'CONDITIONAL PASS' : $res) ?></td><td class="c" style="font-weight:bold"><?= h($decision) ?></td></tr></table>
 <table class="th zebra"><tr><th style="width:34%">Evaluation Parameter</th><th style="width:16%">Status</th><th>Automated Summary Remarks</th></tr>
  <tr><td><?= $qtyRow ?></td><td class="c <?= $qtyOk ? 'ok' : 'nok' ?>"><?= $qtyOk ? 'OK' : 'NOT OK' ?></td><td><?= h($qtyRem) ?></td></tr>
-<?php if (!$xp): ?> <tr><td>On-Site Physical &amp; Lab Tests</td><td class="c <?= $S['tf'] ? 'nok' : 'ok' ?>"><?= $S['tf'] ? 'NOT OK' : 'OK' ?></td><td><?= $S['tf'] ? $S['tf'] . ' Test observation(s) noted - see Section 4' : 'All on-site tests satisfactory' ?></td></tr>
+ <tr><td>On-Site Physical &amp; Lab Tests</td><td class="c <?= $S['tf'] ? 'nok' : 'ok' ?>"><?= $S['tf'] ? 'NOT OK' : 'OK' ?></td><td><?= $S['tf'] ? $S['tf'] . ' Test observation(s) noted - see Section 4' : 'All on-site tests satisfactory' ?></td></tr>
  <tr><td>Data Measurement (Weight &amp; Size)</td><td class="c <?= $S['mf'] ? 'nok' : 'ok' ?>"><?= $S['mf'] ? 'NOT OK' : 'OK' ?></td><td><?= $S['mf'] ? $S['mf'] . ' parameter(s) out of tolerance - see Section 5' : 'Dimensions &amp; weight within tolerance' ?></td></tr>
- <tr><td><?= count($S['checks']) ?>-Point Critical Quality Checkpoints</td><td class="c <?= $S['cf'] ? 'nok' : 'ok' ?>"><?= $S['cf'] ? 'NOT OK' : 'OK' ?></td><td><?= $S['cf'] ?> Failed, <?= $S['cp'] ?> Passed, <?= $S['cn'] ?> N/A</td></tr><?php endif; ?>
+ <tr><td><?= count($S['checks']) ?>-Point Critical Quality Checkpoints</td><td class="c <?= $S['cf'] ? 'nok' : 'ok' ?>"><?= $S['cf'] ? 'NOT OK' : 'OK' ?></td><td><?= $S['cf'] ?> Failed, <?= $S['cp'] ?> Passed, <?= $S['cn'] ?> N/A</td></tr>
  <tr><td>Client Technical Specifications</td><td class="c <?= $specOk ? 'ok' : 'nok' ?>"><?= $specOk ? 'OK' : 'NOT OK' ?></td><td><?= h($specRem) ?></td></tr>
 </table></div>
 
@@ -215,7 +215,7 @@ function item_pdf(int $itemId, bool $save = false): array {
 <?php if ($aql && $plan): ?><div style="padding:3px 2px;color:#4b5563">AQL plan: lot <?= num($plan['lot'] ?? $it['ready_qty']) ?> · Level <?= h($plan['level']) ?> · code <?= h($plan['letter']) ?> · sample <?= (int)$plan['sample'] ?><?php foreach (['critical', 'major', 'minor'] as $k) if (!empty($plan[$k]['aql'])) echo ' · ' . ucfirst($k) . ' AQL ' . h($plan[$k]['aql']) . ' Ac ' . $plan[$k]['ac'] . ' / Re ' . $plan[$k]['re']; ?></div><?php endif ?>
 </div>
 
-<?php if (!$xp): ?><div class="sec"><?= bar($SN() . 'ON-SITE PHYSICAL & RELIABILITY TESTS') ?>
+<div class="sec"><?= bar($SN() . 'ON-SITE PHYSICAL & RELIABILITY TESTS') ?>
 <table class="th zebra"><tr><th style="width:38%">Test Parameter</th><th>Sample Tested (Pcs)</th><th>Test Result</th><th style="width:36%">Method / QC Remarks</th></tr>
 <?php foreach ($S['tests'] as $t): $r = okn($t['result'] ?? null); ?><tr><td><?= h($t['name']) ?></td><td class="c"><?= h($r === 'NA' ? 'NA' : ($t['qty'] ?? '')) ?></td><td class="c <?= rpt_status_css($r) ?>"><?= $r ?></td><td><?= h($t['remark'] ?? '') ?></td></tr><?php endforeach ?>
 <?php if (!$S['tests']): ?><tr><td colspan="4" class="c na">No tests recorded</td></tr><?php endif ?>
@@ -227,7 +227,7 @@ function item_pdf(int $itemId, bool $save = false): array {
  <tr><td><?= h($m['param']) ?> (<?= strtolower($m['param']) === 'weight' ? 'Digital scale' : 'Digital Vernier' ?>)</td><td class="c"><?= h($m['qty'] ?? 2) ?></td><td class="c <?= rpt_status_css($r) ?>"><?= $r ?></td>
    <td><?= ($m['actual'] ?? '') !== '' ? 'Actual ' . h($m['actual'] . ' ' . ($m['unit'] ?? '')) . ' · ' : '' ?>Spec <?= h($m['spec'] . ' ' . ($m['unit'] ?? '')) ?> (±<?= h($m['tol']) ?>)</td></tr><?php endforeach ?>
 <?php if (!$anyM): ?><tr><td colspan="4" class="c na">No measurements recorded</td></tr><?php endif ?>
-</table></div><?php endif; ?>
+</table></div>
 
 <div class="sec"><?= bar($SN() . 'DEFECTS LOGGED DURING INSPECTION') ?>
 <table class="th zebra"><tr><th style="width:26%">Defect Category</th><th>Specific Defect Description</th><th style="width:9%">Critical</th><th style="width:9%">Major</th><th style="width:9%">Minor</th><th style="width:10%">Total Defects</th></tr>
@@ -238,10 +238,10 @@ function item_pdf(int $itemId, bool $save = false): array {
  <tr class="tot"><td colspan="2" class="r">TOTAL DEFECTS OBSERVED</td><td class="c"><?= $S['sev']['CRITICAL'] ?></td><td class="c"><?= $S['sev']['MAJOR'] ?></td><td class="c"><?= $S['sev']['MINOR'] ?></td><td class="c"><?= array_sum($S['sev']) ?></td></tr>
 </table></div>
 
-<?php if (!$xp): ?><div class="sec"><?= bar($SN() . '' . count($S['checks']) . '-POINT CRITICAL QUALITY CHECKPOINTS OVERVIEW') ?>
+<div class="sec"><?= bar($SN() . '' . count($S['checks']) . '-POINT CRITICAL QUALITY CHECKPOINTS OVERVIEW') ?>
 <table class="th zebra"><tr><th style="width:46%">Critical Quality Checkpoint</th><th style="width:16%">Status (PASS / FAIL / NA)</th><th>QC Inspector Remarks</th></tr>
 <?php foreach ($S['checks'] as $i => $c): ?><tr><td><?= $i + 1 ?>. <?= h($c['name']) ?></td><td class="c <?= rpt_status_css($c['result'] ?? '') ?>"><?= h(($c['result'] ?? '') ?: '—') ?></td><td><?= h($c['remark'] ?? '') ?></td></tr><?php endforeach ?>
-</table></div><?php endif; ?>
+</table></div>
 
 <div class="sec"><?= bar($SN() . 'CLIENT TECHNICAL SPECIFICATIONS & SPECIAL REQUIREMENTS') ?><?= spec_cell($metal, $job) ?></div>
 <div class="sec"><?= bar($SN() . 'DEFECT EVIDENCE PHOTO LOG') ?><?= photo_grid($defPh, 3, 'Defect Photo', $defPh ? 0 : 3) ?></div>
@@ -315,7 +315,7 @@ function job_pdf(int $jobId, bool $save = false, ?array $only = null, array $met
     $failLbl = $aql ? 'AQL exceeded' : ">={$thrT}% Rej/Repair"; $passLbl = $aql ? 'within AQL' : "<{$thrT}% Rej/Repair";
     $agg = function (string $key) use ($items, $st) {
         $o = [];
-        foreach ($items as $i) if (!(int)($i['express'] ?? 0)) foreach ($st[$i['id']][$key] as $t) {
+        foreach ($items as $i) foreach ($st[$i['id']][$key] as $t) {
             $nm = $t['name'] ?? $t['param']; $r = $t['result'] ?? '';
             if (!isset($o[$nm])) $o[$nm] = ['name' => $nm, 'qty' => 0, 'res' => [], 'remark' => '', 'fails' => []];
             $o[$nm]['qty'] += is_numeric($t['qty'] ?? null) ? (int)$t['qty'] : 0; $o[$nm]['res'][] = $r;
@@ -360,9 +360,9 @@ function job_pdf(int $jobId, bool $save = false, ?array $only = null, array $met
  <tr><td class="c big"><?= num($T['po']) ?></td><td class="c big"><?= num($T['off']) ?></td><td class="c big"><?= num($T['insp']) ?></td><td class="c big ok"><?= num($T['acc']) ?></td><td class="c big nok"><?= num($T['rej']) ?></td><td class="c big"><?= number_format($rate, 1) ?>%</td><td class="c big ok"><?= $pass + $cond ?></td><td class="c big nok"><?= $fail ?></td></tr></table>
 <table class="zebra">
  <tr><td style="width:34%"><?= $aql ? 'AQL Acceptance (ISO 2859-1)' : "100% Quantity &amp; {$thrT}% Rejection Rule" ?></td><td class="c <?= $fail ? 'nok' : 'ok' ?>" style="width:12%"><?= $fail ? 'NOT OK' : 'OK' ?></td><td><?= $fail ? $fail . ' Design(s) breached ' . h($failLbl) . ' fail limit' : 'All designs within limit' ?></td></tr>
-<?php if (!$xpAll): ?> <tr><td>On-Site Physical &amp; Lab Tests (PO Lot)</td><td class="c <?= $tf ? 'nok' : 'ok' ?>"><?= $tf ? 'NOT OK' : 'OK' ?></td><td><?= $tf ? $tf . ' On-site test observation(s) noted' : 'All on-site tests satisfactory' ?></td></tr>
+ <tr><td>On-Site Physical &amp; Lab Tests (PO Lot)</td><td class="c <?= $tf ? 'nok' : 'ok' ?>"><?= $tf ? 'NOT OK' : 'OK' ?></td><td><?= $tf ? $tf . ' On-site test observation(s) noted' : 'All on-site tests satisfactory' ?></td></tr>
  <tr><td>Data Measurement (Weight &amp; Size)</td><td class="c <?= $mf ? 'nok' : 'ok' ?>"><?= $mf ? 'NOT OK' : 'OK' ?></td><td><?= $mf ? $mf . ' parameter(s) out of tolerance' : 'Dimensions &amp; weight within tolerance' ?></td></tr>
- <tr><td><?= count($checks) ?>-Point Critical Quality Checkpoints</td><td class="c <?= $cf ? 'nok' : 'ok' ?>"><?= $cf ? 'NOT OK' : 'OK' ?></td><td><?= $cf ?> Failed, <?= $cp ?> Passed, <?= $cn ?> N/A</td></tr><?php endif; ?>
+ <tr><td><?= count($checks) ?>-Point Critical Quality Checkpoints</td><td class="c <?= $cf ? 'nok' : 'ok' ?>"><?= $cf ? 'NOT OK' : 'OK' ?></td><td><?= $cf ?> Failed, <?= $cp ?> Passed, <?= $cn ?> N/A</td></tr>
  <tr><td>Client Technical Specifications</td><td class="c <?= $fail ? 'nok' : 'ok' ?>"><?= $fail ? 'NOT OK' : 'OK' ?></td><td>Verified against PO &amp; Master Spec</td></tr>
 </table></div>
 
@@ -390,7 +390,7 @@ function job_pdf(int $jobId, bool $save = false, ?array $only = null, array $met
 </table></div>
 <?php endif; ?>
 
-<?php if (!$xpAll): ?><div class="sec"><?= bar('4. ON-SITE PHYSICAL & RELIABILITY TESTS (PO BATCH LEVEL)') ?>
+<div class="sec"><?= bar('4. ON-SITE PHYSICAL & RELIABILITY TESTS (PO BATCH LEVEL)') ?>
 <table class="th zebra"><tr><th style="width:34%">Test Parameter</th><th>Sample Tested (Pcs)</th><th>Test Result</th><th style="width:42%">Method / QC Remarks</th></tr>
 <?php foreach ($tests as $t): $r = okn($t['result']); ?><tr><td><?= h($t['name']) ?></td><td class="c"><?= $r === 'NA' ? 'NA' : (int)$t['qty'] ?></td><td class="c <?= rpt_status_css($r) ?>"><?= $r ?></td><td><?= h($t['remark']) ?></td></tr><?php endforeach ?>
 </table></div>
@@ -398,7 +398,7 @@ function job_pdf(int $jobId, bool $save = false, ?array $only = null, array $met
 <div class="sec"><?= bar('5. DIMENSIONAL & WEIGHT MEASUREMENT') ?>
 <table class="th zebra"><tr><th style="width:34%">Measurement Parameter</th><th>Sample Tested (Pcs)</th><th>Result</th><th style="width:42%">Recorded Values / Tolerance</th></tr>
 <?php foreach ($meas as $m): $r = okn($m['result'] ?: 'NA'); ?><tr><td><?= h($m['name']) ?> (<?= strtolower($m['name']) === 'weight' ? 'Digital scale' : 'Digital Vernier' ?>)</td><td class="c"><?= (int)$m['qty'] ?></td><td class="c <?= rpt_status_css($r) ?>"><?= $r ?></td><td><?= h($m['remark']) ?></td></tr><?php endforeach ?>
-</table></div><?php endif; ?>
+</table></div>
 
 <div class="sec"><?= bar('6. CONSOLIDATED DEFECTS LOGGED ACROSS PO') ?>
 <table class="th zebra"><tr><th style="width:24%">Defect Category</th><th>Specific Defect Description &amp; Affected SKUs</th><th style="width:8%">Critical</th><th style="width:8%">Major</th><th style="width:8%">Minor</th><th style="width:9%">Total Defects</th></tr>
@@ -409,10 +409,10 @@ function job_pdf(int $jobId, bool $save = false, ?array $only = null, array $met
  <tr class="tot"><td colspan="2" class="r">TOTAL PO DEFECTS OBSERVED</td><td class="c"><?= $T['C'] ?></td><td class="c"><?= $T['M'] ?></td><td class="c"><?= $T['m'] ?></td><td class="c"><?= $T['C'] + $T['M'] + $T['m'] ?></td></tr>
 </table></div>
 
-<?php if (!$xpAll): ?><div class="sec"><?= bar('7. ' . count($checks) . '-POINT CRITICAL QUALITY CHECKPOINTS OVERVIEW (PO LEVEL)') ?>
+<div class="sec"><?= bar('7. ' . count($checks) . '-POINT CRITICAL QUALITY CHECKPOINTS OVERVIEW (PO LEVEL)') ?>
 <table class="th zebra"><tr><th style="width:44%">Critical Quality Checkpoint</th><th style="width:14%">Status (PASS / FAIL / NA)</th><th>QC Inspector Remarks</th></tr>
 <?php foreach ($checks as $x => $c): ?><tr><td><?= $x + 1 ?>. <?= h($c['name']) ?></td><td class="c <?= rpt_status_css($c['result']) ?>"><?= h($c['result'] ?: '—') ?></td><td><?= h($c['remark']) ?></td></tr><?php endforeach ?>
-</table></div><?php endif; ?>
+</table></div>
 
 <div class="sec"><?= bar('8. CLIENT TECHNICAL SPECIFICATIONS & SPECIAL REQUIREMENTS') ?><?= spec_cell($metal, $job) ?></div>
 <div class="sec"><?= bar('9. DEFECT EVIDENCE PHOTO LOG (MULTI-DESIGN DEFECT GRID)') ?><?= photo_grid($defPh, 3, 'Defect Photo', $defPh ? 0 : 3) ?></div>

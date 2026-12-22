@@ -419,17 +419,17 @@ function job_lines_complete(int $jobId): bool {
  * New QC lot / re-inspection session for an existing SKU line: copies specs, reference image and attachments,
  * keeps the original order qty (repaired pieces never add to it) and re-opens the job.
  */
-function add_lot(int $rootId, int $ready, ?string $date = null): int {
+function add_lot(int $rootId, int $ready, ?string $date = null, bool $balance = false): int {
     $root = one('SELECT * FROM qc_items WHERE id=?', [$rootId]);
     if (!$root) fail('SKU not found', 404);
     if ($root['parent_id']) $root = one('SELECT * FROM qc_items WHERE id=?', [(int)$root['parent_id']]);
     $job = job_load((int)$root['job_id']);
     if (in_array($job['status'], ['CLOSED', 'CANCELLED', 'EMAILED'], true)) fail('Job is closed — reopen not allowed.');
     $L = line_stats($job, (int)$root['id']);
-    if ($L['complete']) fail("SKU {$root['sku']} is complete ({$L['accepted']}/{$L['order']} accepted).");
-    if ($L['open_lots']) fail("Finish the current QC lot of {$root['sku']} first (it is not approved yet).");
+    if (!$balance && $L['complete']) fail("SKU {$root['sku']} is complete ({$L['accepted']}/{$L['order']} accepted).");
+    if (!$balance && $L['open_lots']) fail("Finish the current QC lot of {$root['sku']} first (it is not approved yet).");
     if ($ready <= 0) fail('Enter the ready / presented qty for this lot.');
-    if ($ready > $L['pending'] && !(int)$job['allow_excess']) fail("Presented qty ($ready) is more than pending qty ({$L['pending']}). Repaired pieces are part of the pending qty.");
+    if (!$balance && $ready > $L['pending'] && !(int)$job['allow_excess']) fail("Presented qty ($ready) is more than pending qty ({$L['pending']}). Repaired pieces are part of the pending qty.");
     $copy = ['job_id', 'sku', 'product', 'metal', 'plating', 'target_weight', 'length', 'lock_type', 'stamping', 'width', 'thickness', 'style_ref', 'stone_setting',
         'spec_detail', 'instructions', 'master_sample', 'xrf_machine', 'order_qty', 'i_scope', 'i_bulk_mode', 'i_aql_major', 'i_defined_qty'];
     $d = array_intersect_key($root, array_flip($copy));

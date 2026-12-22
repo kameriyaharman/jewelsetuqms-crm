@@ -102,10 +102,11 @@ export default function AppInspect() {
     if (!navigator.onLine) { toast('You are offline — data is saved. Submit when back online.', 'warn'); return; }
     setBusy(true); await flushQueue();
     try { const r = await inspectSend({ action: 'submit', item_id: it.id }); localStorage.removeItem(DK); toast(D.after_submit ? 'Changes resubmitted for review ✓' : 'Submitted for review ✓');
+      if (r.balance) toast(`Saved ✓ — balance ${r.balance} pcs kept as the next lot (pending on this design)`);
       if (D.admin) { nav('/review/' + it.id); return; }
       // came from a vendor search → next open SKU of the same search, else back to that filtered list
       const vn = (() => { try { return JSON.parse(sessionStorage.getItem('vnext') || 'null'); } catch { return null; } })();
-      if (vn && vn.ids.includes(+it.id)) { const rest = vn.ids.filter((x) => x !== +it.id); sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest }));
+      if (vn && vn.ids.includes(+it.id)) { const rest = vn.ids.filter((x) => x !== +it.id && x !== +r.balance_lot); sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest }));
         const k = vn.ids.indexOf(+it.id); const nx = vn.ids.slice(k + 1).concat(vn.ids.slice(0, k))[0];
         setBusy(false); if (nx) toast(`Next matching SKU${vn.q ? ' for “' + vn.q + '”' : ''}`); if (nx) sessionStorage.setItem('vnext', JSON.stringify({ ...vn, ids: rest, last: nx })); nav(nx ? '/app/inspect/' + nx : vn.back); return; }
       nav(r.next ? '/app/inspect/' + r.next : '/app/job/' + job.id); }
@@ -202,7 +203,11 @@ export default function AppInspect() {
 
         {step === 2 && <><b>Quantity</b>
           <div className="mgrid2 mt"><div><small>Order quantity</small><b>{num(it.order_qty)}</b></div><div><small>Ready for inspection</small><b>{num(it.ready_qty)}</b></div></div>
-          <div className="f mt"><label>Inspection quantity {D.locked_qty ? `(locked · ${job.scope_label})` : <small className="muted">(editable · plan {num(it.insp_qty)} of {num(it.ready_qty)} ready)</small>}</label><input type="number" value={S.inspected_qty} readOnly={D.locked_qty || !ed} onChange={(e) => set('inspected_qty', e.target.value)} /></div>
+          {D.locked_qty && D.short_ok ? <div className="f mt"><label>Pieces checked now <small className="muted">(max {num(it.insp_qty)} · {job.scope_label})</small></label>
+            <input type="number" inputMode="numeric" value={S.inspected_qty} readOnly={!ed} max={it.insp_qty} onChange={(e) => set('inspected_qty', String(Math.min(+e.target.value || 0, +it.insp_qty) || ''))} />
+            {+S.inspected_qty > 0 && +S.inspected_qty < +it.insp_qty ? <small className="xshort">Short count: {num(S.inspected_qty)} of {num(it.insp_qty)} checked — balance {num(it.insp_qty - S.inspected_qty)} pcs stays PENDING on the job card. QC it later with “+ ADD LOT”.</small>
+              : <small className="muted">Checked fewer pieces today? Enter only what you checked — the rest stays pending.</small>}</div>
+          : <div className="f mt"><label>Inspection quantity {D.locked_qty ? `(locked · ${job.scope_label})` : <small className="muted">(editable · plan {num(it.insp_qty)} of {num(it.ready_qty)} ready)</small>}</label><input type="number" value={S.inspected_qty} readOnly={D.locked_qty || !ed} onChange={(e) => set('inspected_qty', e.target.value)} /></div>}
           <div className="f"><label>Accepted quantity</label><input type="number" inputMode="numeric" disabled={!ed} value={S.accepted_qty} onChange={(e) => { const v = e.target.value; setS((x) => ({ ...x, accepted_qty: v, rejected_qty: v === '' ? x.rejected_qty : Math.max(0, insp - (+v || 0)) })); }} /></div>
           <div className="f"><label>Reject / repair quantity</label><input type="number" inputMode="numeric" disabled={!ed} value={S.rejected_qty} onChange={(e) => set('rejected_qty', e.target.value)} /></div>
           <div className="mgrid2 f"><div><small>Accepted %</small><b>{insp ? ((acc * 100) / insp).toFixed(2) + '%' : '—'}</b></div><div><small>Rej / repair %</small><b>{insp ? ((rej * 100) / insp).toFixed(2) + '%' : '—'}</b></div></div>

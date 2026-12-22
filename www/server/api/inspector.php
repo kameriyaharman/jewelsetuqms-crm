@@ -129,7 +129,7 @@ api('GET', 'app/inspect', ['inspector', 'super_admin'], function () {
         'defects' => all('SELECT category, type, severity, qty, remark FROM item_defects WHERE item_id=?', [$it['id']]),
         'photos' => array_map(fn($p) => ['id' => (int)$p['id'], 'kind' => $p['kind'], 'remark' => $p['remark'], 'url' => url('file', ['p' => $p['path']])], all("SELECT * FROM item_photos WHERE kind<>'ref' AND item_id=? ORDER BY id", [$it['id']])),
         'dm' => $dm, 'plan' => jdec($it['plan_json']), 'steps' => array_values(STEPS), 'threshold' => client_threshold((int)$job['client_id']), 'po_docs' => po_docs((int)$job['client_id'], (int)$job['vendor_id'], (string)$job['po_no']), 'express_allowed' => (bool)(int)val('SELECT express_qc FROM clients WHERE id=?', [$job['client_id']]),
-        'aql' => $job['scope'] === 'BULK' && $job['bulk_mode'] === 'AQL', 'locked_qty' => flag('lock_inspected_quantity') && $job['scope'] !== 'SAMPLE' && !$admin,
+        'aql' => $job['scope'] === 'BULK' && $job['bulk_mode'] === 'AQL', 'locked_qty' => flag('lock_inspected_quantity') && $job['scope'] !== 'SAMPLE' && !$admin, 'short_ok' => $job['scope'] === 'BULK' && !in_array($job['bulk_mode'], ['AQL', 'DEFINED'], true),
         'need_photo' => flag('require_defect_photo'), 'gps' => flag('gps_on_inspection_start'),
         'attachments' => array_map(fn($a) => $a + ['url' => url('file', ['p' => $a['path']])], all('SELECT * FROM attachments WHERE job_id=? AND (item_id IS NULL OR item_id=?)', [$job['id'], $it['id']])),
         'siblings' => all('SELECT ' . img_item_sql() . ' img, i.id, i.sku, i.status FROM qc_items i WHERE i.job_id=? ORDER BY i.id', [$job['id']]),
@@ -163,7 +163,8 @@ case 'express':   // Express / fast-track QC: quantity → straight to photos; s
     if ($on && !(int)val('SELECT express_qc FROM clients WHERE id=?', [$job['client_id']])) json_out(['error' => 'Express QC is not switched on for this client.'], 403);
     $up = ['express' => $on ? 1 : 0, 'updated_at' => now()];
     if ($on) {
-        $mark = fn($rows) => json_encode(array_values(array_map(fn($c) => ($c['result'] ?? '') === '' ? ['result' => 'NA', 'remark' => 'Express QC — skipped'] + $c : $c, $rows)));
+        // Express: every blank checkpoint / test is filled OK (PASS) in the inspector's name — the inspector confirms this on the switch and can change any point
+        $mark = fn($rows) => json_encode(array_values(array_map(fn($c) => ($c['result'] ?? '') === '' ? ['result' => 'PASS'] + $c : $c, $rows)));
         $clean = fn($rows, $q) => array_values(array_map(fn($c) => ['name' => (string)($c['name'] ?? '')] + ($q ? ['qty' => (string)($c['qty'] ?? '')] : []) + ['result' => in_array($c['result'] ?? '', ['PASS', 'FAIL', 'NA'], true) ? $c['result'] : '', 'remark' => (string)($c['remark'] ?? '')], array_filter((array)$rows, 'is_array')));
         $up['checks_json'] = $mark($clean($in['checks'] ?? [], false) ?: jdec($it['checks_json']));
         $up['tests_json'] = $mark($clean($in['tests'] ?? [], true) ?: jdec($it['tests_json']));
@@ -199,7 +200,10 @@ case 'save':
     if ($s === 2) {
         $insp = (int)($D['inspected_qty'] ?? 0); $acc = (int)($D['accepted_qty'] ?? 0); $rej = (int)($D['rejected_qty'] ?? 0);
         $locked = flag('lock_inspected_quantity') && $job['scope'] !== 'SAMPLE';
-        if ($locked && !$admin) $insp = (int)$it['insp_qty'];
+        // 100% inspection: the inspector may check FEWER pieces than presented today (short count) — the rest stays pending for the next lot; never more
+        $is100 = $job['scope'] === 'BULK' && !in_array($job['bulk_mode'], ['AQL', 'DEFINED'], true);
+        if ($locked && !$admin && !($is100 && $insp > 0 && $insp < (int)$it['insp_qty'])) $insp = (int)$it['insp_qty'];
+        if ($is100 && $insp > 0 && $insp < (int)$it['insp_qty'] && $insp !== (int)$it['inspected_qty']) audit('item', (int)$it['id'], 'SHORT_COUNT', 'Inspected qty', (string)$it['insp_qty'], "$insp of {$it['insp_qty']} checked — balance pending", (int)$it['rev']);
         if ($insp <= 0) json_out(['error' => 'Inspection quantity must be more than 0'], 422);
         if ($insp !== (int)$it['inspected_qty'] && $insp !== (int)$it['insp_qty']) audit('item', (int)$it['id'], 'UPDATE', 'Inspected qty', $it['inspected_qty'] ?: $it['insp_qty'], $insp, (int)$it['rev']);
         if ($insp > (int)$it['ready_qty'] && !$job['allow_excess']) json_out(['error' => 'Inspection qty cannot exceed Ready qty'], 422);
@@ -318,13 +322,22 @@ case 'submit':
     if (!$f['inspector_result']) $miss[] = 'Final result';
     if ($miss) json_out(['error' => 'Cannot submit — complete: ' . implode(', ', array_unique($miss))], 422);
     $wasReturned = in_array($f['status'], ['RETURNED', 'SUBMITTED', 'UNDER_REVIEW'], true);
+    // short count on 100% inspection (e.g. 20 of 100 presented): this lot becomes the 20 checked, the 80 balance is saved at once as the next lot
+    // so the design stays on the inspector's list with its balance — the job card is never closed by a part entry
+    $short = 0;
+    if (!$wasReturned && $job['scope'] === 'BULK' && !in_array($job['bulk_mode'], ['AQL', 'DEFINED'], true) && (int)$f['inspected_qty'] > 0 && (int)$f['inspected_qty'] < (int)$f['ready_qty']) {
+        $short = (int)$f['ready_qty'] - (int)$f['inspected_qty'];
+        update('qc_items', ['ready_qty' => (int)$f['inspected_qty'], 'insp_qty' => (int)$f['inspected_qty']], 'id=?', [$it['id']]);
+        audit('item', (int)$it['id'], 'SHORT_COUNT', 'Ready qty', (string)$f['ready_qty'], "{$f['inspected_qty']} checked · balance $short pcs moved to next lot");
+    }
     update('qc_items', ['status' => 'SUBMITTED', 'submitted_at' => now(), 'return_sections' => null, 'inspected_by' => $admin && $it['inspected_by'] ? $it['inspected_by'] : $me['id']], 'id=?', [$it['id']]);
     audit('item', (int)$it['id'], $wasReturned ? 'RESUBMITTED' : 'SUBMITTED', 'status', $f['status'], 'SUBMITTED');
+    $balLot = $short ? add_lot((int)$it['id'], $short, today(), true) : null;
     refresh_job_status((int)$job['id']);
     if (!val('SELECT submitted_at FROM qc_jobs WHERE id=?', [$job['id']])) q('UPDATE qc_jobs SET submitted_at=? WHERE id=?', [now(), $job['id']]);
     foreach (manager_ids($job) as $m) notify($m, ($wasReturned ? 'Resubmitted' : 'Submitted') . " for review · {$it['sku']} · {$job['job_no']} ({$me['emp_code']})", 'review/' . $it['id']);
-    $next = val("SELECT id FROM qc_items WHERE job_id=? AND status IN ('PENDING','IN_PROGRESS','RETURNED','COMPLETED') AND id<>? ORDER BY id LIMIT 1", [$job['id'], $it['id']]);
-    json_out(['ok' => true, 'next' => $next ? (int)$next : null]);
+    $next = val("SELECT id FROM qc_items WHERE job_id=? AND status IN ('PENDING','IN_PROGRESS','RETURNED','COMPLETED') AND id<>? AND id<>? ORDER BY id LIMIT 1", [$job['id'], $it['id'], (int)$balLot]);
+    json_out(['ok' => true, 'next' => $next ? (int)$next : null, 'balance' => $short ?: null, 'balance_lot' => $balLot]);
 }
 fail('Unknown action', 400);
 
